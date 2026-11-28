@@ -22,7 +22,7 @@
 .lab-chip{padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--bg);color:var(--fg);font:500 13px var(--font);cursor:pointer}
 .lab-chip:hover,.lab-chip[aria-pressed=true]{border-color:var(--green);background:color-mix(in srgb,var(--green) 14%,transparent)}
 .lab-tag{display:inline-block;padding:2px 8px;border-radius:6px;font:700 12px var(--font);letter-spacing:.03em}
-.lab-tag.ok{background:#1f7a3d;color:#fff}.lab-tag.warn{background:#b7791f;color:#fff}.lab-tag.bad{background:#c0392b;color:#fff}.lab-tag.info{background:#41627a;color:#fff}
+.lab-tag.ok{background:#1f7a3d;color:#fff}.lab-tag.warn{background:#8f5d0e;color:#fff}.lab-tag.bad{background:#c0392b;color:#fff}.lab-tag.info{background:#41627a;color:#fff}
 .lab-ok{color:#1f7a3d}.lab-bad{color:#c0392b}.lab-warn{color:#9a6212}
 :root[data-theme=dark] .lab-ok{color:#5be08a}:root[data-theme=dark] .lab-bad{color:#ff8a7a}:root[data-theme=dark] .lab-warn{color:#f0c060}
 .lab-diff{background:color-mix(in srgb,#e67e22 35%,transparent);border-radius:2px}

@@ -31,6 +31,9 @@ const TOOLS = [
   { id: '2fa', label: 'Double authentification', title: 'Double authentification (TOTP)', comp: defineAsyncComponent(() => import('../components/cyber/TotpLab.vue')),
     intro: "Le code à 6 chiffres de ton appli d'authentification n'a rien de magique : c'est un calcul. Comme celui qui protège l'administration de ce site.",
     takeaway: "Un second facteur bloque la plupart des vols de mots de passe. Limiter les essais reste indispensable (1 million de codes possibles)." },
+  { id: 'reseau', label: 'Carte réseau', title: 'Infrastructure et attaques simulées', comp: defineAsyncComponent(() => import('../components/cyber/NetworkLab.vue')),
+    intro: "Côté serveur, tout est une question de couches. Pose des équipements, relie-les, protège-les, puis lance des attaques pour voir ce qui passe.",
+    takeaway: "Aucune protection n'est suffisante seule : pare-feu, accès admin cachés derrière un VPN, code sûr, sauvegardes hors ligne et supervision se complètent (défense en profondeur)." },
 ]
 
 const ids = TOOLS.map((t) => t.id)
@@ -62,7 +65,7 @@ const MEASURES = [
 
 usePageMeta(() => ({
   title: 'Laboratoire cybersécurité',
-  description: "Mini-laboratoire interactif de Guillaume Rouyer : hachage, robustesse des mots de passe, JWT, injection SQL, XSS, en-têtes HTTP et double authentification, avec des démos exécutables.",
+  description: "Mini-laboratoire interactif de Guillaume Rouyer : hachage, mots de passe, JWT, injection SQL, XSS, en-têtes HTTP, double authentification et une carte d'infrastructure avec attaques simulées côté serveur.",
   canonical: '/cybersecurite',
 }))
 </script>
@@ -73,9 +76,9 @@ usePageMeta(() => ({
       <div class="container">
         <p class="eyebrow"><span aria-hidden="true">$</span> cybersécurité --laboratoire</p>
         <h1>Comprendre les attaques pour <em>mieux les bloquer</em></h1>
-        <p class="lead">Sept démos interactives que j'ai construites pour expliquer des notions de sécurité. Elles tournent dans ton navigateur : rien n'est envoyé, rien n'est stocké.</p>
+        <p class="lead">{{ TOOLS.length }} démos interactives que j'ai construites pour expliquer des notions de sécurité. Elles tournent dans ton navigateur : rien n'est envoyé, rien n'est stocké.</p>
         <ul class="facts" aria-label="En bref">
-          <li><strong>7</strong> démos</li><li><strong>100 %</strong> local</li><li><strong>0</strong> donnée envoyée</li>
+          <li><strong>{{ TOOLS.length }}</strong> démos</li><li><strong>100 %</strong> local</li><li><strong>0</strong> donnée envoyée</li>
         </ul>
       </div>
     </header>
