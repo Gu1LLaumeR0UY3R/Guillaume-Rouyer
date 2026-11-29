@@ -1,6 +1,6 @@
 // Sandbox réseau : modèle de données, géométrie isométrique et règles d'édition. Aucun accès au DOM : testable seul.
 
-export const N = 10 // la grille fait N × N cases
+export const LIMIT = 500 // le monde est « infini » : cases de -LIMIT à +LIMIT
 export const TW = 88 // largeur d'une case losange (px dans le repère SVG)
 export const TH = 44 // hauteur d'une case losange
 
@@ -66,21 +66,21 @@ export const compatible = (moduleId, type) => !!MODULES[moduleId]?.on.includes(t
 // ---------- état ----------
 export const emptyState = () => ({ v: 1, devices: [], links: [], seq: 1 })
 export const clone = (s) => JSON.parse(JSON.stringify(s))
-export const inGrid = (x, y) => Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0 && x < N && y < N
+export const inGrid = (x, y) => Number.isInteger(x) && Number.isInteger(y) && Math.abs(x) <= LIMIT && Math.abs(y) <= LIMIT
 export const deviceAt = (s, x, y) => s.devices.find((d) => d.x === x && d.y === y) ?? null
 export const byId = (s, id) => s.devices.find((d) => d.id === id) ?? null
 export const linkKey = (a, b) => [a, b].sort().join('|')
 export const linksOf = (s, id) => s.links.filter((l) => l.a === id || l.b === id)
 export const portsUsed = (s, id) => linksOf(s, id).length
 
-export function firstFree(s) {
-  // cases libres en spirale depuis le centre
-  const c = (N - 1) / 2
-  const cells = []
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) cells.push([x, y, Math.hypot(x - c, y - c)])
-  cells.sort((a, b) => a[2] - b[2])
-  const f = cells.find(([x, y]) => !deviceAt(s, x, y))
-  return f ? [f[0], f[1]] : null
+export function firstFree(s, cx = 0, cy = 0) {
+  // case libre la plus proche (en spirale) du point demandé
+  for (let r = 0; r < 40; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+    if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue
+    const x = cx + dx, y = cy + dy
+    if (!deviceAt(s, x, y)) return [x, y]
+  }
+  return null
 }
 
 export function addDevice(s, type, x, y) {
@@ -88,7 +88,7 @@ export function addDevice(s, type, x, y) {
   if (!inGrid(x, y)) return { ok: false, msg: 'Hors de la grille.' }
   if (deviceAt(s, x, y)) return { ok: false, msg: 'Cette case est déjà occupée.' }
   if (TYPES[type].max && s.devices.filter((d) => d.type === type).length >= TYPES[type].max) return { ok: false, msg: `Un seul « ${TYPES[type].label} » est autorisé.` }
-  if (s.devices.length >= 60) return { ok: false, msg: 'Limite de 60 équipements atteinte.' }
+  if (s.devices.length >= 150) return { ok: false, msg: 'Limite de 150 équipements atteinte.' }
   const n = s.devices.filter((d) => d.type === type).length + 1
   const d = { id: 'd' + s.seq++, type, x, y, name: n > 1 || type === 'internet' ? `${TYPES[type].short} ${n}` : TYPES[type].short, updated: true, modules: [] }
   if (type === 'internet') d.name = 'Internet'
@@ -137,7 +137,7 @@ export const unequip = (s, id, moduleId) => { const d = byId(s, id); if (d) d.mo
 export function parseState(raw) {
   let o
   try { o = typeof raw === 'string' ? JSON.parse(raw) : raw } catch { return null }
-  if (!o || typeof o !== 'object' || !Array.isArray(o.devices) || !Array.isArray(o.links) || o.devices.length > 60 || o.links.length > 200) return null
+  if (!o || typeof o !== 'object' || !Array.isArray(o.devices) || !Array.isArray(o.links) || o.devices.length > 150 || o.links.length > 400) return null
   const s = emptyState(), ids = new Set(), cells = new Set()
   for (const d of o.devices) {
     if (!d || !TYPES[d.type] || !inGrid(d.x, d.y) || typeof d.id !== 'string' || !/^d\d{1,5}$/.test(d.id) || ids.has(d.id) || cells.has(d.x + ',' + d.y)) return null
@@ -154,14 +154,13 @@ export function parseState(raw) {
 }
 
 // ---------- géométrie isométrique ----------
-// (x, y) = case du modèle · rot = quart de tour de la vue (0 à 3) · (u, v) = case à l'écran
-export const rot = (x, y, r) => [[x, y], [N - 1 - y, x], [N - 1 - x, N - 1 - y], [y, N - 1 - x]][((r % 4) + 4) % 4]
-export const unrot = (u, v, r) => [[u, v], [v, N - 1 - u], [N - 1 - u, N - 1 - v], [N - 1 - v, u]][((r % 4) + 4) % 4]
+// (x, y) = case du modèle · r = quart de tour de la vue (0 à 3) · (u, v) = case à l'écran. Le monde n'a pas de bord.
+export const rot = (x, y, r) => [[x, y], [0 - y, x], [0 - x, 0 - y], [y, 0 - x]][((r % 4) + 4) % 4]
+export const unrot = (u, v, r) => [[u, v], [v, 0 - u], [0 - u, 0 - v], [0 - v, u]][((r % 4) + 4) % 4]
 export const project = (u, v, z = 0) => [(u - v) * TW / 2, (u + v) * TH / 2 - z]
 export function cellAt(sx, sy, r) {
   const a = sx / (TW / 2), b = sy / (TH / 2)
   const u = Math.floor((a + b) / 2), v = Math.floor((b - a) / 2)
-  if (u < 0 || v < 0 || u >= N || v >= N) return null
-  return unrot(u, v, r)
+  const [x, y] = unrot(u, v, r)
+  return inGrid(x, y) ? [x, y] : null
 }
-export const VIEWBOX = [-N * TW / 2 - 10, -130, N * TW + 20, N * TH + 190]
