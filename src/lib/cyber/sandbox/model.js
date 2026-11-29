@@ -73,6 +73,26 @@ export function checklist(d) {
   const done = items.filter((i) => i.done).length
   return { items, done, total: items.length, pct: items.length ? Math.round((100 * done) / items.length) : 100 }
 }
+// ---------- VLAN et pare-feu ----------
+// Un VLAN sépare le trafic d'un même réseau physique. La DMZ est une zone publique isolée du réseau interne.
+export const VLANS = {
+  1: { name: 'Défaut', short: 'Défaut', color: '#8a94a0', desc: "VLAN par défaut : tout le monde au même endroit. À éviter en entreprise." },
+  10: { name: 'Utilisateurs', short: 'Utilisateurs', color: '#3b82c4', desc: "Les postes des employés." },
+  20: { name: 'Serveurs internes', short: 'Serveurs', color: '#2e9d6a', desc: "Bases de données, sauvegardes et applications internes." },
+  30: { name: 'DMZ (zone publique)', short: 'DMZ', color: '#e08a1e', desc: "Les serveurs visibles depuis Internet, isolés du réseau interne." },
+  40: { name: 'Invités', short: 'Invités', color: '#b455a8', desc: "Wi-Fi visiteurs : Internet seulement, jamais le réseau interne." },
+  50: { name: 'Objets connectés', short: 'Objets', color: '#8d6e4a', desc: "Caméras, imprimantes : isolés car peu mis à jour." },
+}
+export const vlanCapable = (type) => !!TYPES[type]?.host || type === 'wifi'
+export const POLICIES = { strict: 'Strict (recommandé)', open: 'Permissif (tout autorisé)' }
+export function setVlan(s, id, vlan) {
+  const d = byId(s, id)
+  if (!d || !vlanCapable(d.type)) return { ok: false, msg: "Le VLAN s'applique aux machines et aux bornes Wi-Fi." }
+  if (!VLANS[vlan]) return { ok: false, msg: 'VLAN inconnu.' }
+  if (d.vlan === vlan) return { ok: false, msg: `« ${d.name} » est déjà dans ce VLAN.` }
+  d.vlan = vlan
+  return { ok: true }
+}
 export const compatible = (moduleId, type) => !!MODULES[moduleId]?.on.includes(type)
 
 // ---------- état ----------
@@ -103,6 +123,8 @@ export function addDevice(s, type, x, y) {
   if (s.devices.length >= 150) return { ok: false, msg: 'Limite de 150 équipements atteinte.' }
   const n = s.devices.filter((d) => d.type === type).length + 1
   const d = { id: 'd' + s.seq++, type, x, y, name: n > 1 || type === 'internet' ? `${TYPES[type].short} ${n}` : TYPES[type].short, updated: true, modules: [] }
+  if (vlanCapable(type)) d.vlan = 1
+  if (type === 'firewall') d.policy = 'strict'
   if (type === 'internet') d.name = 'Internet'
   s.devices.push(d)
   return { ok: true, device: d }
@@ -155,7 +177,8 @@ export function parseState(raw) {
     if (!d || !TYPES[d.type] || !inGrid(d.x, d.y) || typeof d.id !== 'string' || !/^d\d{1,5}$/.test(d.id) || ids.has(d.id) || cells.has(d.x + ',' + d.y)) return null
     ids.add(d.id); cells.add(d.x + ',' + d.y)
     s.devices.push({ id: d.id, type: d.type, x: d.x, y: d.y, name: String(d.name ?? TYPES[d.type].short).slice(0, 24), updated: d.updated !== false,
-      modules: [...new Set((Array.isArray(d.modules) ? d.modules : []).filter((m) => compatible(m, d.type)))] })
+      modules: [...new Set((Array.isArray(d.modules) ? d.modules : []).filter((m) => compatible(m, d.type)))],
+      ...(vlanCapable(d.type) ? { vlan: VLANS[d.vlan] ? d.vlan : 1 } : {}), ...(d.type === 'firewall' ? { policy: d.policy === 'open' ? 'open' : 'strict' } : {}) })
   }
   for (const l of o.links) {
     if (!l || !ids.has(l.a) || !ids.has(l.b)) return null
