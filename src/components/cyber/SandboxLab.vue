@@ -320,6 +320,7 @@ const ghostColor = computed(() => (drag.kind === 'module' ? '#2f7d6d' : TYPES[dr
 
 <template>
   <div class="sb">
+    <h1 class="sr">Bac à sable réseau isométrique</h1>
     <div class="bar" role="toolbar" aria-label="Outils du bac à sable">
       <button class="tb" @click="emit('exit')">← Outils</button>
       <span class="sep" aria-hidden="true"></span>
@@ -485,6 +486,7 @@ const ghostColor = computed(() => (drag.kind === 'module' ? '#2f7d6d' : TYPES[dr
 </template>
 
 <style scoped>
+.sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .sb{display:flex;flex-direction:column;height:100%;background:var(--bg)}
 .bar{display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:6px 8px;border-bottom:1px solid var(--line);background:var(--card)}
 .tb{display:inline-flex;gap:5px;align-items:center;min-height:40px;padding:0 10px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--fg);font:600 13px var(--font);cursor:pointer}
