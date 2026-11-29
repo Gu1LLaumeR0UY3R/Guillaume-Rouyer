@@ -76,12 +76,12 @@ export function checklist(d) {
 // ---------- VLAN et pare-feu ----------
 // Un VLAN sépare le trafic d'un même réseau physique. La DMZ est une zone publique isolée du réseau interne.
 export const VLANS = {
-  1: { name: 'Défaut', short: 'Défaut', color: '#8a94a0', desc: "VLAN par défaut : tout le monde au même endroit. À éviter en entreprise." },
-  10: { name: 'Utilisateurs', short: 'Utilisateurs', color: '#3b82c4', desc: "Les postes des employés." },
-  20: { name: 'Serveurs internes', short: 'Serveurs', color: '#2e9d6a', desc: "Bases de données, sauvegardes et applications internes." },
-  30: { name: 'DMZ (zone publique)', short: 'DMZ', color: '#e08a1e', desc: "Les serveurs visibles depuis Internet, isolés du réseau interne." },
-  40: { name: 'Invités', short: 'Invités', color: '#b455a8', desc: "Wi-Fi visiteurs : Internet seulement, jamais le réseau interne." },
-  50: { name: 'Objets connectés', short: 'Objets', color: '#8d6e4a', desc: "Caméras, imprimantes : isolés car peu mis à jour." },
+  1: { name: 'Défaut', short: 'Défaut', color: '#5f6975', desc: "VLAN par défaut : tout le monde au même endroit. À éviter en entreprise." },
+  10: { name: 'Utilisateurs', short: 'Utilisateurs', color: '#2f6fae', desc: "Les postes des employés." },
+  20: { name: 'Serveurs internes', short: 'Serveurs', color: '#1f7d52', desc: "Bases de données, sauvegardes et applications internes." },
+  30: { name: 'DMZ (zone publique)', short: 'DMZ', color: '#a85a05', desc: "Les serveurs visibles depuis Internet, isolés du réseau interne." },
+  40: { name: 'Invités', short: 'Invités', color: '#94408a', desc: "Wi-Fi visiteurs : Internet seulement, jamais le réseau interne." },
+  50: { name: 'Objets connectés', short: 'Objets', color: '#7a5c3a', desc: "Caméras, imprimantes : isolés car peu mis à jour." },
 }
 export const vlanCapable = (type) => !!TYPES[type]?.host || type === 'wifi'
 export const POLICIES = { strict: 'Strict (recommandé)', open: 'Permissif (tout autorisé)' }
