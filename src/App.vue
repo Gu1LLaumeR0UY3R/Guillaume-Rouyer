@@ -40,12 +40,12 @@ const blocked = computed(() => settings.value.maintenanceOn && !isAdmin.value &&
     <AdminPreviewFlag v-if="settings.maintenanceOn && isAdmin && !isAdminArea" text="Maintenance du site active : seul toi, connecté, vois ces pages." />
     <AppHeader v-if="!route.meta.fullscreen" />
     <main id="contenu"><RouterView /></main>
-    <AppFooter v-if="!route.meta.fullscreen" />
+    <AppFooter v-if="!route.meta.fullscreen && route.query.outil !== 'sandbox'" />
     <CookieBanner />
     <CvGate />
     <CommandPalette />
     <TerminalMode />
     <AchievementsPanel />
-    <SiteDock v-if="!route.meta.fullscreen && !route.path.startsWith('/admin')" />
+    <SiteDock v-if="!route.meta.fullscreen && !route.path.startsWith('/admin') && route.query.outil !== 'sandbox'" />
   </template>
 </template>

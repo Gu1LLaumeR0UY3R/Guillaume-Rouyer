@@ -1,34 +1,38 @@
 <script setup>
-// Démo 9 : bac à sable réseau isométrique. On glisse des équipements sur une grille, on les relie par des câbles
-// et on les équipe de modules. Étape 1 : construction. Calcul 100 % local (voir lib/cyber/sandbox/model.js).
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { MODULES, TH, TW, TYPES, addDevice, addLink, byId, cellAt, clone, compatible, deviceAt, emptyState, equip, firstFree,
+// Bac à sable réseau isométrique : monde infini, glisser-déposer, câbles à angle droit, modules, fiche d'équipement.
+// Calcul 100 % local (voir lib/cyber/sandbox/model.js).
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { MODULES, TH, TW, TYPES, addDevice, addLink, byId, cellAt, checklist, compatible, deviceAt, emptyState, equip, firstFree,
   linkKey, linksOf, moveDevice, parseState, project, removeDevice, removeLink, rot, unequip, unrot } from '../../lib/cyber/sandbox/model.js'
 import { ICONS } from '../../lib/cyber/sandbox/icons.js'
 
+const emit = defineEmits(['exit'])
 const KEY = 'sandbox:v1'
 const state = reactive(emptyState())
 const view = ref(0) // rotation de la vue
 const tool = ref('select') // select | cable | erase
 const selected = ref(null)
 const cableFrom = ref(null)
-const armed = ref(null) // module « en main » (clic sur un module, puis clic sur un équipement)
+const ptr = ref(null) // case sous le pointeur (aperçu du câble)
+const armed = ref(null) // module « en main »
 const open = ref(typeof window === 'undefined' || window.innerWidth >= 900)
 const msg = ref('')
 const svg = ref(null)
-const root = ref(null)
 const world = ref(null)
-const full = ref(false)
+const ghost = ref(null)
 const size = reactive({ w: 1000, h: 600 })
-const cam = reactive({ x: 0, y: 150, z: 1 }) // centre de la caméra (repère SVG) et zoom
-const viewBox = computed(() => { const w = size.w / cam.z, h = size.h / cam.z; return [cam.x - w / 2, cam.y - h / 2, w, h] })
-const vbStr = computed(() => viewBox.value.map((n) => Math.round(n * 10) / 10).join(' '))
-const drag = reactive({ on: false, kind: '', id: '', x: 0, y: 0, cell: null, moved: false, sx: 0, sy: 0 })
+const cam = reactive({ x: 0, y: 150, z: 1 })
+const drag = reactive({ on: false, kind: '', id: '', moved: false, cell: null })
 const history = ref([])
 const fileIn = ref(null)
+const dlg = ref(null)
+const modalId = ref(null)
+const mtab = ref('apercu')
 
+const viewBox = computed(() => { const w = size.w / cam.z, h = size.h / cam.z; return [cam.x - w / 2, cam.y - h / 2, w, h] })
+const vbStr = computed(() => viewBox.value.map((n) => Math.round(n * 10) / 10).join(' '))
 const say = (t) => { msg.value = t }
-const snapshot = () => { history.value.push(JSON.stringify(state)); if (history.value.length > 60) history.value.shift() }
+
 function replace(s) { state.devices = s.devices; state.links = s.links; state.seq = s.seq }
 function undo() {
   const last = history.value.pop()
@@ -36,7 +40,6 @@ function undo() {
   replace(JSON.parse(last)); if (!byId(state, selected.value)) selected.value = null
   cableFrom.value = null; say('Dernière action annulée.')
 }
-// toute modification passe par ici : copie de sécurité pour « Annuler », puis application sur l'état réel
 function act(fn) {
   const before = JSON.stringify(state)
   const r = fn(state)
@@ -44,129 +47,256 @@ function act(fn) {
   history.value.push(before); if (history.value.length > 60) history.value.shift()
   return r ?? { ok: true }
 }
-
-onMounted(() => {
-  try { const s = parseState(localStorage.getItem(KEY)); if (s) replace(s) } catch { /* stockage indisponible */ }
-})
+onMounted(() => { try { const s = parseState(localStorage.getItem(KEY)); if (s) replace(s) } catch { /* stockage indisponible */ } })
 watch(() => [state.devices, state.links], () => { try { localStorage.setItem(KEY, JSON.stringify(state)) } catch { /* ignoré */ } }, { deep: true })
 
-// ---------- affichage ----------
+// ---------- géométrie d'affichage ----------
 const sorted = computed(() => state.devices.map((d) => { const [u, v] = rot(d.x, d.y, view.value); return { d, u, v } }).sort((a, b) => a.u + a.v - (b.u + b.v)))
+const occupied = computed(() => new Set(sorted.value.map((e) => e.u + ',' + e.v)))
+const P = (pts, z = 3) => pts.map(([u, v]) => project(u + 0.5, v + 0.5, z).map((n) => Math.round(n * 10) / 10).join(',')).join(' ')
 function poly(c, z) { return c.map(([u, v]) => project(u, v, z).map((n) => Math.round(n * 10) / 10).join(',')).join(' ') }
 function block(u, v, h) {
   const i = 0.14, a = u + i, b = u + 1 - i, c = v + i, e = v + 1 - i
-  return { top: poly([[a, c], [b, c], [b, e], [a, e]], h), left: poly([[a, e], [b, e]], h) + ' ' + poly([[b, e], [a, e]], 0),
-    right: poly([[b, e], [b, c]], h) + ' ' + poly([[b, c], [b, e]], 0) }
+  return { top: poly([[a, c], [b, c], [b, e], [a, e]], h), left: poly([[a, e], [b, e]], h) + ' ' + poly([[b, e], [a, e]], 0), right: poly([[b, e], [b, c]], h) + ' ' + poly([[b, c], [b, e]], 0) }
 }
 const center = (d, z = 0) => { const [u, v] = rot(d.x, d.y, view.value); return project(u + 0.5, v + 0.5, z) }
+const labelY = (d) => center(d, 0)[1] + TH / 2 + 8
+
+// Câble à angle droit : on suit les axes de la grille (un seul coude), en évitant si possible de traverser un autre équipement.
+function route(ua, va, ub, vb) {
+  const a = [[ua, va], [ub, va], [ub, vb]], b = [[ua, va], [ua, vb], [ub, vb]]
+  const hits = (p) => {
+    let n = 0
+    for (let k = 0; k < 2; k++) {
+      const [u0, v0] = p[k], [u1, v1] = p[k + 1], du = Math.sign(u1 - u0), dv = Math.sign(v1 - v0)
+      for (let u = u0, v = v0; u !== u1 || v !== v1;) { u += du; v += dv; if (occupied.value.has(u + ',' + v) && !(u === ub && v === vb)) n++ }
+    }
+    return n
+  }
+  return hits(b) < hits(a) ? b : a
+}
+function plugs(pts) {
+  const out = []
+  for (const [i, j] of [[0, 1], [pts.length - 1, pts.length - 2]]) {
+    let k = j; while (k >= 0 && k < pts.length && pts[k][0] === pts[i][0] && pts[k][1] === pts[i][1]) k += j > i ? 1 : -1
+    const q = pts[k] ?? pts[i], du = Math.sign(q[0] - pts[i][0]), dv = Math.sign(q[1] - pts[i][1])
+    out.push(project(pts[i][0] + 0.5 + du * 0.5, pts[i][1] + 0.5 + dv * 0.5, 3).map((n) => Math.round(n * 10) / 10))
+  }
+  return out
+}
 const wires = computed(() => state.links.map((l) => {
-  const A = byId(state, l.a), B = byId(state, l.b), p = center(A, 5), q = center(B, 5)
-  return { k: linkKey(l.a, l.b), l, x1: p[0], y1: p[1], x2: q[0], y2: q[1], hot: selected.value === l.a || selected.value === l.b }
+  const A = byId(state, l.a), B = byId(state, l.b), [ua, va] = rot(A.x, A.y, view.value), [ub, vb] = rot(B.x, B.y, view.value)
+  const pts = route(ua, va, ub, vb)
+  return { k: linkKey(l.a, l.b), l, pts: P(pts), dots: plugs(pts), hot: selected.value === l.a || selected.value === l.b }
 }))
-const cur = computed(() => byId(state, selected.value))
-const hover = computed(() => (drag.on && drag.cell ? drag.cell : null))
+const preview = computed(() => {
+  if (tool.value !== 'cable' || !cableFrom.value || !ptr.value) return null
+  const A = byId(state, cableFrom.value); if (!A) return null
+  const [ua, va] = rot(A.x, A.y, view.value), [ub, vb] = rot(ptr.value[0], ptr.value[1], view.value)
+  if (ua === ub && va === vb) return null
+  return P(route(ua, va, ub, vb))
+})
+const canLink = (a, b) => a !== b && !state.links.some((l) => linkKey(l.a, l.b) === linkKey(a, b)) && linksOf(state, a).length < TYPES[byId(state, a).type].ports && linksOf(state, b).length < TYPES[byId(state, b).type].ports
+const tgt = (d) => (!cableFrom.value || tool.value !== 'cable' ? '' : d.id === cableFrom.value ? 'from' : canLink(cableFrom.value, d.id) ? 'tgt-ok' : 'tgt-ko')
+const portDots = (d) => Array.from({ length: TYPES[d.type].ports }, (_, i) => i < linksOf(state, d.id).length)
+
+// Bulles au-dessus des machines : une ligne par module, avec icône et titre
+const rows = (d) => {
+  const list = []
+  if (TYPES[d.type].host && !d.updated) list.push({ k: 'upd', icon: 'warn', label: 'Pas à jour', bad: true })
+  d.modules.forEach((m) => list.push({ k: m, icon: MODULES[m].icon, label: MODULES[m].short }))
+  const shown = list.slice(0, 4)
+  if (list.length > 4) shown.push({ k: 'more', icon: null, label: `+ ${list.length - 4} autre(s)` })
+  return shown
+}
+const cards = computed(() => sorted.value.map(({ d }) => ({ d, rows: rows(d) })).filter((c) => c.rows.length).map(({ d, rows: r }) => {
+  const w = Math.max(...r.map((x) => x.label.length)) * 7 + 38, h = r.length * 21 + 10, [x, y] = center(d, TYPES[d.type].h + 6)
+  return { id: d.id, x, y, w, h, rows: r }
+}))
+const cap = (d) => `${d.name}, ${TYPES[d.type].label}` + (d.modules.length ? `, ${d.modules.length} module(s)` : '') + (TYPES[d.type].host && !d.updated ? ', pas à jour' : '')
+
 const hoverPts = computed(() => {
-  if (!hover.value) return ''
-  const [u, v] = rot(hover.value[0], hover.value[1], view.value)
+  if (!drag.on || !drag.moved || !drag.cell) return ''
+  const [u, v] = rot(drag.cell[0], drag.cell[1], view.value)
   return poly([[u, v], [u + 1, v], [u + 1, v + 1], [u, v + 1]], 0)
 })
 const hoverOk = computed(() => {
-  if (!hover.value) return false
-  const t = deviceAt(state, hover.value[0], hover.value[1])
+  if (!drag.cell) return false
+  const t = deviceAt(state, drag.cell[0], drag.cell[1])
   if (drag.kind === 'module') return !!t && compatible(drag.id, t.type) && !t.modules.includes(drag.id)
   if (drag.kind === 'move') return !t || t.id === drag.id
   return !t
 })
-const bubbles = (d) => {
-  const list = []
-  if (TYPES[d.type].host && !d.updated) list.push({ id: '!', icon: 'warn', bad: true, label: 'Pas à jour' })
-  d.modules.forEach((m) => list.push({ id: m, icon: MODULES[m].icon, label: MODULES[m].short }))
-  return list
-}
-const cap = (d) => `${d.name}, ${TYPES[d.type].label}` + (d.modules.length ? `, ${d.modules.length} module(s)` : '') + (TYPES[d.type].host && !d.updated ? ', pas à jour' : '')
-const portTxt = (d) => `${linksOf(state, d.id).length} / ${TYPES[d.type].ports} ports`
+const banner = computed(() => {
+  if (armed.value) return { cls: 'mod', txt: `« ${MODULES[armed.value].label} » en main : clique sur un équipement compatible` }
+  if (tool.value === 'cable') return { cls: 'cab', txt: cableFrom.value ? '2. Clique sur l’équipement à relier (vert = possible, rouge = impossible)' : '1. Clique sur le premier équipement à relier' }
+  if (tool.value === 'erase') return { cls: 'era', txt: 'Gomme : clique sur un équipement ou un câble pour le supprimer' }
+  return null
+})
 
-// ---------- interactions ----------
+// ---------- glisser-déposer (rafraîchi une fois par image pour rester fluide) ----------
+const pos = { x: 0, y: 0, sx: 0, sy: 0 }
+let raf = 0
 function toCell(x, y) {
   const el = svg.value
   if (!el) return null
   const r = el.getBoundingClientRect()
   if (x < r.left || x > r.right || y < r.top || y > r.bottom) return null
   if (document.elementFromPoint(x, y)?.closest('.ui')) return null
-  const p = el.createSVGPoint(); p.x = x; p.y = y
-  const q = p.matrixTransform(el.getScreenCTM().inverse())
+  const q = new DOMPoint(x, y).matrixTransform(el.getScreenCTM().inverse())
   return cellAt(q.x, q.y, view.value)
 }
+const same = (a, b) => (a === b) || (a && b && a[0] === b[0] && a[1] === b[1])
 function startDrag(kind, id, e) {
   if (e.button > 0) return
-  Object.assign(drag, { on: true, kind, id, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: false, cell: null })
-  window.addEventListener('pointermove', onMove); window.addEventListener('pointerup', onUp); window.addEventListener('pointercancel', onCancel)
+  Object.assign(drag, { on: true, kind, id, moved: false, cell: null })
+  pos.x = pos.sx = e.clientX; pos.y = pos.sy = e.clientY
+  window.addEventListener('pointermove', onMove); window.addEventListener('pointerup', onUp); window.addEventListener('pointercancel', stop)
+}
+function frame() {
+  raf = 0
+  if (!drag.on) return
+  if (ghost.value) ghost.value.style.transform = `translate(${pos.x}px,${pos.y}px) translate(-50%,-50%)`
+  const c = drag.moved ? toCell(pos.x, pos.y) : null
+  if (!same(c, drag.cell)) drag.cell = c
 }
 function onMove(e) {
-  drag.x = e.clientX; drag.y = e.clientY
-  if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 6) drag.moved = true
-  drag.cell = drag.moved ? toCell(e.clientX, e.clientY) : null
+  pos.x = e.clientX; pos.y = e.clientY
+  if (!drag.moved && Math.hypot(pos.x - pos.sx, pos.y - pos.sy) > 6) drag.moved = true
+  if (!raf) raf = requestAnimationFrame(frame)
 }
-function stop() { drag.on = false; window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); window.removeEventListener('pointercancel', onCancel) }
-function onCancel() { stop() }
+function stop() { drag.on = false; drag.moved = false; drag.cell = null; window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); window.removeEventListener('pointercancel', stop) }
 function onUp(e) {
   const { kind, id, moved } = drag
   const c = moved ? toCell(e.clientX, e.clientY) : null
   stop()
-  if (!moved) { // simple clic
+  if (!moved) {
     if (kind === 'device') place(id)
-    else if (kind === 'module') { armed.value = armed.value === id ? null : id; say(armed.value ? `« ${MODULES[id].label} » en main : clique sur un équipement compatible.` : '') }
+    else if (kind === 'module') { armed.value = armed.value === id ? null : id; tool.value = 'select'; cableFrom.value = null; say('') }
     else if (kind === 'move') tapDevice(id)
     return
   }
   if (!c) { if (kind === 'move') say('Déposé hors de la grille : rien n’a bougé.'); return }
   if (kind === 'device') { const r = act((s) => addDevice(s, id, c[0], c[1])); if (r.ok) { selected.value = r.device.id; say(`${TYPES[id].label} posé.`) } }
-  else if (kind === 'move') { const d = byId(state, id); if (d && (d.x !== c[0] || d.y !== c[1])) { act((s) => (moveDevice(s, id, c[0], c[1]) ? { ok: true } : { ok: false, msg: 'Case occupée.' })) } selected.value = id }
+  else if (kind === 'move') { const d = byId(state, id); if (d && (d.x !== c[0] || d.y !== c[1])) act((s) => (moveDevice(s, id, c[0], c[1]) ? { ok: true } : { ok: false, msg: 'Case occupée.' })); selected.value = id }
   else if (kind === 'module') { const t = deviceAt(state, c[0], c[1]); const r = act((s) => equip(s, t?.id, id)); if (r.ok) { selected.value = t.id; say(`« ${MODULES[id].label} » installé sur ${t.name}.`) } }
 }
 function place(type) {
-  const [ccx, ccy] = cellAt(cam.x, cam.y, view.value) ?? [0, 0]
-  const f = firstFree(state, ccx, ccy)
-  if (!f) return say('La grille est pleine.')
+  const [cx, cy] = cellAt(cam.x, cam.y, view.value) ?? [0, 0]
+  const f = firstFree(state, cx, cy)
+  if (!f) return say('Plus de place.')
   const r = act((s) => addDevice(s, type, f[0], f[1]))
-  if (r.ok) { selected.value = r.device.id; say(`${TYPES[type].label} posé au centre.`) }
+  if (r.ok) { selected.value = r.device.id; say(`${TYPES[type].label} posé au centre de la vue.`) }
 }
+
+// ---------- clics sur les équipements ----------
+let lastTap = { id: '', t: 0 }
 function tapDevice(id) {
   if (armed.value) {
-    const r = act((s) => equip(s, id, armed.value))
-    if (r.ok) say(`« ${MODULES[armed.value].label} » installé.`)
+    const r = act((s) => equip(s, id, armed.value)); if (r.ok) say(`« ${MODULES[armed.value].label} » installé.`)
     selected.value = id; return
   }
   if (tool.value === 'erase') { act((s) => removeDevice(s, id)); if (selected.value === id) selected.value = null; return say('Équipement supprimé.') }
   if (tool.value === 'cable') {
-    if (!cableFrom.value) { cableFrom.value = id; selected.value = id; return say('Choisis maintenant le 2ᵉ équipement à relier.') }
+    if (!cableFrom.value) { cableFrom.value = id; selected.value = id; return }
     if (cableFrom.value === id) { cableFrom.value = null; return say('Câble annulé.') }
-    const a = cableFrom.value; cableFrom.value = null
-    const r = act((s) => addLink(s, a, id)); if (r.ok) say('Câble branché.')
+    const a = cableFrom.value
+    const r = act((s) => addLink(s, a, id)); if (r.ok) { say('Câble branché. Tu peux en relier un autre.'); cableFrom.value = null }
     return
   }
+  const now = performance.now()
   selected.value = id
+  if (lastTap.id === id && now - lastTap.t < 380) { lastTap = { id: '', t: 0 }; openModal(id) } else lastTap = { id, t: now }
 }
-function tapWire(l) {
-  if (tool.value === 'erase') { act((s) => removeLink(s, l.a, l.b)); say('Câble retiré.') }
-}
-function setTool(t) { tool.value = t; cableFrom.value = null; armed.value = null; say({ select: 'Sélection : clique ou déplace un équipement.', cable: 'Câble : clique sur un 1ᵉʳ équipement, puis sur un 2ᵉ.', erase: 'Gomme : clique sur un équipement ou un câble pour le retirer.' }[t]) }
+function tapWire(l) { if (tool.value === 'erase') { act((s) => removeLink(s, l.a, l.b)); say('Câble retiré.') } }
+function setTool(t) { tool.value = t; cableFrom.value = null; armed.value = null; ptr.value = null; say('') }
 function key(e, d) {
   const dx = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]
-  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tapDevice(d.id) }
+  if (e.key === 'Enter') { e.preventDefault(); if (tool.value === 'select' && !armed.value) { selected.value = d.id; openModal(d.id) } else tapDevice(d.id) }
+  else if (e.key === ' ') { e.preventDefault(); tapDevice(d.id) }
   else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); act((s) => removeDevice(s, d.id)); selected.value = null; say('Équipement supprimé.') }
   else if (dx) {
     e.preventDefault()
-    const [du, dv] = dx, [u, v] = rot(d.x, d.y, view.value), [x, y] = unrot(u + du, v + dv, view.value)
-    if (!act((s) => (moveDevice(s, d.id, x, y) ? { ok: true } : { ok: false, msg: 'Déplacement impossible.' })).ok) return
+    const [u, v] = rot(d.x, d.y, view.value), [x, y] = unrot(u + dx[0], v + dx[1], view.value)
+    act((s) => (moveDevice(s, d.id, x, y) ? { ok: true } : { ok: false, msg: 'Déplacement impossible.' }))
   }
 }
 
-function rename(e) { const d = cur.value; if (d) { snapshot(); d.name = e.target.value.slice(0, 24) } }
-function toggleUpdated() { const d = cur.value; if (d) act(() => { d.updated = !d.updated }) }
-function drop(m) { const d = cur.value; if (d) act((s) => { unequip(s, d.id, m) }) }
-function removeSel() { const d = cur.value; if (d) { act((s) => removeDevice(s, d.id)); selected.value = null } }
-function clear() { if (state.devices.length && confirm('Tout effacer ?')) { act((s) => { s.devices = []; s.links = [] }); selected.value = null; say('Grille vidée.') } }
+// ---------- fiche de l'équipement (fenêtre modale) ----------
+const md = computed(() => byId(state, modalId.value))
+const list = computed(() => (md.value ? checklist(md.value) : null))
+const mAvail = computed(() => (md.value ? Object.keys(MODULES).filter((m) => compatible(m, md.value.type)) : []))
+const mLinks = computed(() => (md.value ? linksOf(state, md.value.id).map((l) => byId(state, l.a === md.value.id ? l.b : l.a)) : []))
+const scoreCls = (p) => (p >= 80 ? 'good' : p >= 50 ? 'mid' : 'low')
+function openModal(id) { modalId.value = id; mtab.value = 'apercu'; nextTick(() => { if (dlg.value && !dlg.value.open) dlg.value.showModal() }) }
+function closeModal() { dlg.value?.close() }
+const onDlgClose = () => { modalId.value = null }
+const dlgClick = (e) => { if (e.target === dlg.value) closeModal() }
+const rename = (e) => { if (md.value) md.value.name = e.target.value.slice(0, 24) }
+const toggleUpdated = () => { const d = md.value; if (d) act(() => { d.updated = !d.updated }) }
+const install = (m) => act((s) => equip(s, modalId.value, m))
+const uninstall = (m) => act((s) => { unequip(s, modalId.value, m) })
+const unlink = (o) => act((s) => { removeLink(s, modalId.value, o.id) })
+function deleteFromModal() { const id = modalId.value; closeModal(); act((s) => removeDevice(s, id)); if (selected.value === id) selected.value = null; say('Équipement supprimé.') }
+
+// ---------- caméra ----------
+const ZMIN = 0.3, ZMAX = 2.5
+function zoomAt(f, px, py) {
+  const r = svg.value.getBoundingClientRect(), nz = Math.min(ZMAX, Math.max(ZMIN, cam.z * f))
+  const wx = cam.x - size.w / (2 * cam.z) + (px - r.left) / cam.z, wy = cam.y - size.h / (2 * cam.z) + (py - r.top) / cam.z
+  cam.z = nz; cam.x = wx - (px - r.left) / nz + size.w / (2 * nz); cam.y = wy - (py - r.top) / nz + size.h / (2 * nz)
+}
+const zoomBtn = (f) => { const r = svg.value.getBoundingClientRect(); zoomAt(f, r.left + r.width / 2, r.top + r.height / 2) }
+const onWheel = (e) => zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY)
+function recenter() {
+  if (!state.devices.length) { Object.assign(cam, { x: 0, y: 150, z: 1 }); return }
+  const pts = state.devices.map((d) => { const [u, v] = rot(d.x, d.y, view.value); return project(u + 0.5, v + 0.5, 20) })
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1])
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys)
+  cam.x = (x0 + x1) / 2 + (open.value ? 110 : 0); cam.y = (y0 + y1) / 2 - 20
+  cam.z = Math.min(1.4, Math.max(ZMIN, Math.min(size.w / (x1 - x0 + 520), size.h / (y1 - y0 + 340))))
+}
+const pans = new Map(); let pan = null, panRaf = 0
+function bgDown(e) {
+  if (e.target.closest('.dev, .wires')) return
+  e.currentTarget.setPointerCapture?.(e.pointerId)
+  pans.set(e.pointerId, [e.clientX, e.clientY])
+  pan = { x: cam.x, y: cam.y, sx: e.clientX, sy: e.clientY, d: 0, z: cam.z, moved: false, px: e.clientX, py: e.clientY }
+  if (pans.size === 2) { const [a, b] = [...pans.values()]; pan.d = Math.hypot(a[0] - b[0], a[1] - b[1]) }
+}
+function panFrame() {
+  panRaf = 0
+  if (!pan) return
+  cam.x = pan.x - (pan.px - pan.sx) / cam.z; cam.y = pan.y - (pan.py - pan.sy) / cam.z
+}
+function bgMove(e) {
+  if (tool.value === 'cable' && cableFrom.value) { const c = toCell(e.clientX, e.clientY); if (!same(c, ptr.value)) ptr.value = c }
+  if (!pans.has(e.pointerId)) return
+  pans.set(e.pointerId, [e.clientX, e.clientY])
+  if (pans.size === 2 && pan.d) {
+    const [a, b] = [...pans.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1])
+    zoomAt((pan.z * d / pan.d) / cam.z, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); return
+  }
+  if (pans.size > 1) return
+  if (Math.hypot(e.clientX - pan.sx, e.clientY - pan.sy) > 4) pan.moved = true
+  if (pan.moved) { pan.px = e.clientX; pan.py = e.clientY; if (!panRaf) panRaf = requestAnimationFrame(panFrame) }
+}
+function bgUp(e) {
+  const was = pans.has(e.pointerId); pans.delete(e.pointerId)
+  if (was && pan && !pan.moved && pans.size === 0) { selected.value = null; cableFrom.value = null; armed.value = null }
+  if (pans.size === 0) pan = null
+}
+let ro
+onMounted(() => {
+  ro = new ResizeObserver(([en]) => { size.w = Math.max(200, en.contentRect.width); size.h = Math.max(200, en.contentRect.height) })
+  ro.observe(world.value)
+  const r = world.value.getBoundingClientRect(); size.w = r.width || 1000; size.h = r.height || 600
+  recenter()
+})
+onBeforeUnmount(() => { stop(); ro?.disconnect(); cancelAnimationFrame(raf); cancelAnimationFrame(panRaf) })
+
+// ---------- divers ----------
+function clear() { if (state.devices.length && confirm('Tout effacer ?')) { act((s) => { s.devices = []; s.links = [] }); selected.value = null; say('Plan vidé.') } }
 function exportJson() {
   const a = document.createElement('a')
   a.href = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }))
@@ -177,81 +307,23 @@ async function importJson(e) {
   if (!f || f.size > 200000) return say('Fichier trop gros ou absent.')
   const s = parseState(await f.text())
   if (!s) return say('Fichier invalide : rien n’a été importé.')
-  snapshot(); replace(s); selected.value = null; say('Plan importé.')
+  history.value.push(JSON.stringify(state)); replace(s); selected.value = null; say('Plan importé.'); recenter()
 }
 const groups = [
   ['Accès et filtrage', ['internet', 'attacker', 'router', 'firewall', 'vpn', 'wifi', 'switch']],
   ['Machines', ['pc', 'laptop', 'server', 'db', 'backup', 'iot']],
 ]
-const stats = computed(() => `${state.devices.length} équipement(s) · ${state.links.length} câble(s)`)
-
-// ---------- caméra : déplacement, zoom ----------
-const ZMIN = 0.3, ZMAX = 2.5
-const rect = () => svg.value.getBoundingClientRect()
-function zoomAt(f, px, py) {
-  const r = rect(), nz = Math.min(ZMAX, Math.max(ZMIN, cam.z * f))
-  const wx = cam.x - size.w / (2 * cam.z) + (px - r.left) / cam.z, wy = cam.y - size.h / (2 * cam.z) + (py - r.top) / cam.z
-  cam.z = nz; cam.x = wx - (px - r.left) / nz + size.w / (2 * nz); cam.y = wy - (py - r.top) / nz + size.h / (2 * nz)
-}
-const zoomBtn = (f) => { const r = rect(); zoomAt(f, r.left + r.width / 2, r.top + r.height / 2) }
-const onWheel = (e) => zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY)
-function recenter() {
-  if (!state.devices.length) { Object.assign(cam, { x: 0, y: 150, z: 1 }); return }
-  const pts = state.devices.map((d) => { const [u, v] = rot(d.x, d.y, view.value); return project(u + 0.5, v + 0.5, 20) })
-  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1])
-  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys)
-  cam.x = (x0 + x1) / 2 + 60; cam.y = (y0 + y1) / 2
-  cam.z = Math.min(1.4, Math.max(ZMIN, Math.min(size.w / (x1 - x0 + 420), size.h / (y1 - y0 + 300))))
-}
-const pans = new Map(); let pan = null
-function bgDown(e) {
-  if (e.target.closest('.dev, .wires')) return
-  e.currentTarget.setPointerCapture?.(e.pointerId)
-  pans.set(e.pointerId, [e.clientX, e.clientY])
-  pan = { x: cam.x, y: cam.y, sx: e.clientX, sy: e.clientY, d: 0, z: cam.z, moved: false }
-  if (pans.size === 2) { const [a, b] = [...pans.values()]; pan.d = Math.hypot(a[0] - b[0], a[1] - b[1]) }
-}
-function bgMove(e) {
-  if (!pans.has(e.pointerId)) return
-  pans.set(e.pointerId, [e.clientX, e.clientY])
-  if (pans.size === 2 && pan.d) {
-    const [a, b] = [...pans.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1])
-    zoomAt((pan.z * d / pan.d) / cam.z, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); return
-  }
-  if (pans.size > 1) return
-  const dx = e.clientX - pan.sx, dy = e.clientY - pan.sy
-  if (Math.hypot(dx, dy) > 4) pan.moved = true
-  if (pan.moved) { cam.x = pan.x - dx / cam.z; cam.y = pan.y - dy / cam.z }
-}
-function bgUp(e) {
-  const was = pans.has(e.pointerId); pans.delete(e.pointerId)
-  if (was && pan && !pan.moved && pans.size === 0) { selected.value = null; cableFrom.value = null }
-  if (pans.size === 0) pan = null
-}
-// ---------- plein écran ----------
-function toggleFull() {
-  const el = root.value
-  if (document.fullscreenElement) document.exitFullscreen?.()
-  else if (el.requestFullscreen) el.requestFullscreen().catch(() => { full.value = !full.value })
-  else full.value = !full.value
-}
-const onFs = () => { full.value = !!document.fullscreenElement }
-const onKeyEsc = (e) => { if (e.key === 'Escape' && full.value && !document.fullscreenElement) full.value = false }
-let ro
-onMounted(() => {
-  ro = new ResizeObserver(([en]) => { size.w = Math.max(200, en.contentRect.width); size.h = Math.max(200, en.contentRect.height) })
-  ro.observe(world.value)
-  document.addEventListener('fullscreenchange', onFs); window.addEventListener('keydown', onKeyEsc)
-  recenter()
-})
-onBeforeUnmount(() => { stop(); ro?.disconnect(); document.removeEventListener('fullscreenchange', onFs); window.removeEventListener('keydown', onKeyEsc) })
-const labelY = (d) => center(d, 0)[1] + TH / 2 - 2
+const stats = computed(() => `${state.devices.length} équipement(s) · ${state.links.length} câble(s) · double-clic sur un équipement pour ouvrir sa fiche`)
+const ghostIcon = computed(() => (drag.kind === 'module' ? MODULES[drag.id]?.icon : TYPES[drag.kind === 'move' ? byId(state, drag.id)?.type : drag.id]?.icon))
+const ghostColor = computed(() => (drag.kind === 'module' ? '#2f7d6d' : TYPES[drag.kind === 'move' ? byId(state, drag.id)?.type : drag.id]?.color))
 </script>
 
 <template>
-  <div ref="root" class="sb" :class="{ full }">
+  <div class="sb">
     <div class="bar" role="toolbar" aria-label="Outils du bac à sable">
-      <button v-for="[id, label, icon] in [['select', 'Sélection', 'cursor'], ['cable', 'Câble', 'cable'], ['erase', 'Gomme', 'eraser']]" :key="id" class="tb" :class="{ on: tool === id }" :aria-pressed="tool === id" @click="setTool(id)">
+      <button class="tb" @click="emit('exit')">← Outils</button>
+      <span class="sep" aria-hidden="true"></span>
+      <button v-for="[id, label, icon] in [['select', 'Sélection', 'cursor'], ['cable', 'Câble', 'cable'], ['erase', 'Gomme', 'eraser']]" :key="id" class="tb" :class="[{ on: tool === id }, id]" :aria-pressed="tool === id" @click="setTool(id)">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS[icon]" /></svg>{{ label }}
       </button>
       <span class="sep" aria-hidden="true"></span>
@@ -266,29 +338,29 @@ const labelY = (d) => center(d, 0)[1] + TH / 2 - 2
       <button class="tb" @click="fileIn.click()">⭱ Import</button>
       <input ref="fileIn" type="file" accept="application/json,.json" hidden aria-label="Importer un plan JSON" @change="importJson" />
       <button class="tb danger" :disabled="!state.devices.length" @click="clear">Vider</button>
-      <span class="grow"></span>
-      <button class="tb" :aria-pressed="full" @click="toggleFull">{{ full ? '⤡ Quitter' : '⤢ Plein écran' }}</button>
-      <button class="tb" :aria-expanded="open" aria-controls="sb-drawer" @click="open = !open">{{ open ? 'Menu ▸' : '◂ Menu' }}</button>
     </div>
 
     <div ref="world" class="world">
-      <svg ref="svg" class="iso" :viewBox="vbStr" role="group" aria-label="Monde isométrique du réseau (déplacement : glisser le fond, zoom : molette)" :class="{ dragging: drag.on, cabling: tool === 'cable' }"
-        @pointerdown="bgDown" @pointermove="bgMove" @pointerup="bgUp" @pointercancel="bgUp" @wheel.prevent="onWheel">
+      <svg ref="svg" class="iso" :viewBox="vbStr" role="group" aria-label="Monde isométrique du réseau (déplacement : glisser le fond, zoom : molette)"
+        :class="{ cabling: tool === 'cable', erasing: tool === 'erase' }" @pointerdown="bgDown" @pointermove="bgMove" @pointerup="bgUp" @pointercancel="bgUp" @wheel.prevent="onWheel">
         <defs>
           <pattern id="sb-grid" :width="TW" :height="TH" patternUnits="userSpaceOnUse">
             <path :d="`M0,0L${TW / 2},${TH / 2}L${TW},${TH}M${TW},0L${TW / 2},${TH / 2}L0,${TH}`" class="gl" />
           </pattern>
+          <filter id="sb-shadow" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-opacity=".28" /></filter>
         </defs>
         <rect :x="viewBox[0]" :y="viewBox[1]" :width="viewBox[2]" :height="viewBox[3]" class="ground" />
         <rect :x="viewBox[0]" :y="viewBox[1]" :width="viewBox[2]" :height="viewBox[3]" fill="url(#sb-grid)" />
         <polygon v-if="hoverPts" :points="hoverPts" class="hov" :class="hoverOk ? 'ok' : 'ko'" />
         <g class="wires">
           <g v-for="w in wires" :key="w.k" :class="{ hot: w.hot }" @click="tapWire(w.l)">
-            <line :x1="w.x1" :y1="w.y1" :x2="w.x2" :y2="w.y2" class="hit" />
-            <line :x1="w.x1" :y1="w.y1" :x2="w.x2" :y2="w.y2" class="wire" />
+            <polyline :points="w.pts" class="hit" />
+            <polyline :points="w.pts" class="wire" />
+            <circle v-for="(c, i) in w.dots" :key="i" :cx="c[0]" :cy="c[1]" r="5" class="plug" />
           </g>
+          <polyline v-if="preview" :points="preview" class="wire pre" />
         </g>
-        <g v-for="{ d, u, v } in sorted" :key="d.id" class="dev" :class="{ sel: selected === d.id, from: cableFrom === d.id }" tabindex="0" role="button"
+        <g v-for="{ d, u, v } in sorted" :key="d.id" class="dev" :class="[{ sel: selected === d.id }, tgt(d)]" tabindex="0" role="button"
           :aria-label="cap(d)" :aria-pressed="selected === d.id" @pointerdown.prevent.stop="startDrag('move', d.id, $event)" @keydown="key($event, d)">
           <template v-for="b in [block(u, v, TYPES[d.type].h)]" :key="d.id">
             <polygon :points="b.left" :fill="TYPES[d.type].color" /><polygon :points="b.left" fill="#000" opacity=".28" />
@@ -296,73 +368,131 @@ const labelY = (d) => center(d, 0)[1] + TH / 2 - 2
             <polygon :points="b.top" :fill="TYPES[d.type].color" class="topf" />
           </template>
           <path :d="ICONS[TYPES[d.type].icon]" :transform="`translate(${center(d, TYPES[d.type].h)[0] - 10},${center(d, TYPES[d.type].h)[1] - 10}) scale(.85)`" class="ic" />
-          <text :x="center(d)[0]" :y="labelY(d) + 10" class="lbl" text-anchor="middle">{{ d.name }}</text>
-          <g v-for="(b, i) in bubbles(d)" :key="b.id" :transform="`translate(${center(d, TYPES[d.type].h + 24)[0] + (i - (bubbles(d).length - 1) / 2) * 24},${center(d, TYPES[d.type].h + 24)[1]})`" class="bub" :class="{ bad: b.bad }">
-            <title>{{ b.label }}</title>
-            <circle r="11" /><path :d="ICONS[b.icon]" transform="translate(-7,-7) scale(.58)" />
+          <text :x="center(d)[0]" :y="labelY(d)" class="lbl" text-anchor="middle">{{ d.name }}</text>
+          <g v-if="tool === 'cable'" class="ports">
+            <circle v-for="(used, i) in portDots(d)" :key="i" :cx="center(d)[0] + (i - (portDots(d).length - 1) / 2) * 11" :cy="labelY(d) + 11" r="4" :class="{ used }" />
+          </g>
+        </g>
+        <g class="cards">
+          <g v-for="c in cards" :key="c.id" :transform="`translate(${c.x},${c.y})`" filter="url(#sb-shadow)">
+            <rect :x="-c.w / 2" :y="-c.h - 10" :width="c.w" :height="c.h" rx="9" class="card" />
+            <polygon :points="`-7,-10 7,-10 0,-2`" class="card tail" />
+            <g v-for="(r, i) in c.rows" :key="r.k" :class="{ bad: r.bad }">
+              <path v-if="r.icon" :d="ICONS[r.icon]" :transform="`translate(${-c.w / 2 + 8},${-c.h - 10 + 7 + i * 21}) scale(.6)`" class="cic" />
+              <text :x="-c.w / 2 + (r.icon ? 27 : 10)" :y="-c.h - 10 + 19 + i * 21" class="ctx">{{ r.label }}</text>
+            </g>
           </g>
         </g>
       </svg>
+
+      <p v-if="banner" class="mode ui" :class="banner.cls" role="status">{{ banner.txt }}</p>
       <p v-if="!state.devices.length" class="empty">Glisse un équipement du menu de droite sur le monde<br />(ou clique dessus pour le poser). Glisse le fond pour te déplacer.</p>
 
-      <aside id="sb-drawer" class="drawer ui" :class="{ open }" aria-label="Équipements et modules">
-        <section v-for="[title, list] in groups" :key="title">
-          <h3>{{ title }}</h3>
-          <div class="items">
-            <button v-for="t in list" :key="t" class="item" :title="TYPES[t].desc" @pointerdown.prevent="startDrag('device', t, $event)" @keydown.enter.prevent="place(t)" @keydown.space.prevent="place(t)">
-              <span class="chip" :style="{ background: TYPES[t].color }"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS[TYPES[t].icon]" /></svg></span>
-              <span>{{ TYPES[t].short }}</span>
-            </button>
-          </div>
-        </section>
-        <section>
-          <h3>Modules <small>à glisser sur un équipement</small></h3>
-          <div class="items">
-            <button v-for="(m, id) in MODULES" :key="id" class="item mod" :class="{ armed: armed === id }" :aria-pressed="armed === id" :title="m.desc" @pointerdown.prevent="startDrag('module', id, $event)" @keydown.enter.prevent="armed = armed === id ? null : id" @keydown.space.prevent="armed = armed === id ? null : id">
-              <span class="chip m"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS[m.icon]" /></svg></span>
-              <span>{{ m.short }}</span>
-            </button>
-          </div>
-        </section>
-      </aside>
-
-      <section v-if="cur" class="insp ui" aria-label="Détails de l'équipement sélectionné">
-        <div class="ihead">
-          <span class="chip" :style="{ background: TYPES[cur.type].color }"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS[TYPES[cur.type].icon]" /></svg></span>
-          <div><strong>{{ TYPES[cur.type].label }}</strong><small>{{ portTxt(cur) }}</small></div>
-          <button class="tb danger" @click="removeSel">Supprimer</button>
-        </div>
-        <p>{{ TYPES[cur.type].desc }}</p>
-        <label class="fld">Nom <input :value="cur.name" maxlength="24" @input="rename" /></label>
-        <label v-if="TYPES[cur.type].host" class="chk"><input type="checkbox" :checked="cur.updated" @change="toggleUpdated" /> Système à jour (correctifs installés)</label>
-        <div v-if="cur.modules.length" class="mods">
-          <span v-for="m in cur.modules" :key="m" class="mchip"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS[MODULES[m].icon]" /></svg>{{ MODULES[m].label }}
-            <button :aria-label="`Retirer ${MODULES[m].label}`" @click="drop(m)">×</button></span>
-        </div>
-        <p v-else class="hint">Aucun module. Glisse un module du menu sur cet équipement.</p>
-      </section>
+      <div class="dwrap ui" :class="{ open }">
+        <button class="handle" :aria-expanded="open" aria-controls="sb-drawer" :aria-label="open ? 'Fermer le menu des équipements' : 'Ouvrir le menu des équipements'" @click="open = !open">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="open ? 'M9 5l7 7-7 7' : 'M15 5l-7 7 7 7'" /></svg>
+        </button>
+        <aside id="sb-drawer" class="drawer" aria-label="Équipements et modules">
+          <section v-for="[title, items] in groups" :key="title">
+            <h3>{{ title }}</h3>
+            <div class="items">
+              <button v-for="t in items" :key="t" class="item" :title="TYPES[t].desc" @pointerdown.prevent="startDrag('device', t, $event)" @keydown.enter.prevent="place(t)" @keydown.space.prevent="place(t)">
+                <span class="chip" :style="{ background: TYPES[t].color }"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS[TYPES[t].icon]" /></svg></span>
+                <span>{{ TYPES[t].short }}</span>
+              </button>
+            </div>
+          </section>
+          <section>
+            <h3>Modules <small>à glisser sur un équipement</small></h3>
+            <div class="items">
+              <button v-for="(m, id) in MODULES" :key="id" class="item mod" :class="{ armed: armed === id }" :aria-pressed="armed === id" :title="m.desc" @pointerdown.prevent="startDrag('module', id, $event)" @keydown.enter.prevent="armed = armed === id ? null : id" @keydown.space.prevent="armed = armed === id ? null : id">
+                <span class="chip m"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS[m.icon]" /></svg></span>
+                <span>{{ m.short }}</span>
+              </button>
+            </div>
+          </section>
+        </aside>
+      </div>
 
       <p class="status ui" role="status" aria-live="polite">{{ msg || stats }}</p>
     </div>
 
-    <div v-if="drag.on && drag.moved" class="ghost" :style="{ left: drag.x + 'px', top: drag.y + 'px' }" aria-hidden="true">
-      <span class="chip" :class="{ m: drag.kind === 'module' }" :style="drag.kind !== 'module' ? { background: TYPES[drag.kind === 'move' ? byId(state, drag.id).type : drag.id].color } : {}">
-        <svg viewBox="0 0 24 24"><path :d="ICONS[drag.kind === 'module' ? MODULES[drag.id].icon : TYPES[drag.kind === 'move' ? byId(state, drag.id).type : drag.id].icon]" /></svg>
-      </span>
+    <div ref="ghost" class="ghost" :style="{ display: drag.on && drag.moved ? 'block' : 'none' }" aria-hidden="true">
+      <span class="chip" :style="{ background: ghostColor }"><svg viewBox="0 0 24 24"><path :d="ICONS[ghostIcon] ?? ''" /></svg></span>
     </div>
+
+    <dialog ref="dlg" class="dlg" aria-labelledby="dlg-title" @close="onDlgClose" @click="dlgClick">
+      <div v-if="md" class="dbox">
+        <header class="dhead">
+          <span class="chip big" :style="{ background: TYPES[md.type].color }"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS[TYPES[md.type].icon]" /></svg></span>
+          <div class="dtitle"><h2 id="dlg-title">{{ md.name }}</h2><p>{{ TYPES[md.type].label }} · {{ mLinks.length }} / {{ TYPES[md.type].ports }} port(s) utilisé(s)</p></div>
+          <button class="tb" @click="closeModal">Fermer ✕</button>
+        </header>
+        <div class="dtabs" role="tablist" aria-label="Sections de la fiche">
+          <button v-for="[id, l] in [['apercu', 'Aperçu'], ['modules', 'Modules'], ['liens', 'Connexions']]" :key="id" role="tab" :aria-selected="mtab === id" :class="{ on: mtab === id }" @click="mtab = id">{{ l }}</button>
+        </div>
+
+        <div v-if="mtab === 'apercu'" class="dpane" role="tabpanel">
+          <p class="dd">{{ TYPES[md.type].desc }}</p>
+          <label class="fld">Nom de l'équipement <input :value="md.name" maxlength="24" @input="rename" /></label>
+          <div class="score" :class="scoreCls(list.pct)">
+            <div class="ring" :style="{ '--p': list.pct }"><strong>{{ list.pct }}%</strong></div>
+            <div><strong>Niveau de protection</strong><p>{{ list.done }} mesure(s) sur {{ list.total }} recommandée(s) pour ce type d'équipement.</p></div>
+          </div>
+          <label v-if="TYPES[md.type].host" class="sw">
+            <input type="checkbox" :checked="md.updated" @change="toggleUpdated" />
+            <span><strong>{{ md.updated ? 'Système à jour' : 'Système en retard de correctifs' }}</strong>
+              <small>{{ md.updated ? 'Les failles connues sont corrigées.' : 'Des failles connues peuvent être exploitées par un attaquant.' }}</small></span>
+          </label>
+          <ul class="check">
+            <li v-for="i in list.items" :key="i.id" :class="{ done: i.done }">
+              <span class="tick" aria-hidden="true">{{ i.done ? '✓' : '✗' }}</span>
+              {{ i.kind === 'update' ? 'Correctifs de sécurité installés' : MODULES[i.id].label }}
+              <button v-if="!i.done && i.kind === 'module'" class="mini" @click="install(i.id)">Installer</button>
+            </li>
+          </ul>
+        </div>
+
+        <div v-else-if="mtab === 'modules'" class="dpane" role="tabpanel">
+          <p class="dd">Modules compatibles avec un(e) {{ TYPES[md.type].label.toLowerCase() }}. Les modules installés apparaissent dans une bulle au-dessus de l'équipement.</p>
+          <ul class="mlist">
+            <li v-for="m in mAvail" :key="m" :class="{ on: md.modules.includes(m) }">
+              <span class="chip m"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS[MODULES[m].icon]" /></svg></span>
+              <span class="mt"><strong>{{ MODULES[m].label }}</strong><small>{{ MODULES[m].desc }}</small></span>
+              <button v-if="md.modules.includes(m)" class="tb danger" @click="uninstall(m)">Retirer</button>
+              <button v-else class="tb" @click="install(m)">Installer</button>
+            </li>
+          </ul>
+          <p v-if="!mAvail.length" class="dd">Aucun module ne s'applique à ce type d'équipement.</p>
+        </div>
+
+        <div v-else class="dpane" role="tabpanel">
+          <p class="dd">Câbles branchés sur cet équipement. Pour en ajouter, utilise l'outil « Câble » sur la grille.</p>
+          <ul class="mlist">
+            <li v-for="o in mLinks" :key="o.id">
+              <span class="chip" :style="{ background: TYPES[o.type].color }"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS[TYPES[o.type].icon]" /></svg></span>
+              <span class="mt"><strong>{{ o.name }}</strong><small>{{ TYPES[o.type].label }}</small></span>
+              <button class="tb danger" @click="unlink(o)">Débrancher</button>
+            </li>
+          </ul>
+          <p v-if="!mLinks.length" class="dd">Aucun câble : cet équipement est isolé.</p>
+        </div>
+
+        <footer class="dfoot"><button class="tb danger" @click="deleteFromModal">Supprimer l'équipement</button></footer>
+      </div>
+    </dialog>
   </div>
 </template>
 
 <style scoped>
-.sb{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--bg);height:max(560px,calc(100vh - 140px))}
-.sb.full,.sb:fullscreen{position:fixed;inset:0;z-index:200;height:100vh;border:0;border-radius:0}
-.bar{display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:6px;border-bottom:1px solid var(--line);background:var(--card)}
-.grow{flex:1}
+.sb{display:flex;flex-direction:column;height:100%;background:var(--bg)}
+.bar{display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:6px 8px;border-bottom:1px solid var(--line);background:var(--card)}
 .tb{display:inline-flex;gap:5px;align-items:center;min-height:40px;padding:0 10px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--fg);font:600 13px var(--font);cursor:pointer}
 @media (pointer:coarse){.tb{min-height:44px;min-width:44px}}
 .tb svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .tb:hover:not(:disabled){border-color:var(--green)}.tb:disabled{opacity:.5;cursor:not-allowed}
 .tb.on{background:var(--green);color:var(--on-green);border-color:var(--green)}
+.tb.on.erase{background:#b3261e;border-color:#b3261e;color:#fff}
 .tb.danger{color:#b3261e}
 .sep{width:1px;height:24px;background:var(--line);margin:0 2px}
 .world{position:relative;flex:1;min-height:0;overflow:hidden}
@@ -370,37 +500,82 @@ const labelY = (d) => center(d, 0)[1] + TH / 2 - 2
 .iso:active{cursor:grabbing}
 .ground{fill:color-mix(in srgb,var(--fg) 5%,var(--bg))}
 .gl{fill:none;stroke:color-mix(in srgb,var(--fg) 20%,transparent);stroke-width:1}
-.iso.cabling .dev{cursor:crosshair}
 .hov{stroke-width:2;pointer-events:none}.hov.ok{fill:rgba(46,160,90,.4);stroke:#2ea05a}.hov.ko{fill:rgba(200,50,50,.35);stroke:#c83232}
-.wire{stroke:color-mix(in srgb,var(--fg) 55%,transparent);stroke-width:3;stroke-linecap:round;pointer-events:none}
-.hot .wire{stroke:var(--green);stroke-width:4}.hit{stroke:transparent;stroke-width:14;cursor:pointer}
+.wire{fill:none;stroke:color-mix(in srgb,var(--fg) 60%,transparent);stroke-width:4;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.wire.pre{stroke:#e0a100;stroke-dasharray:8 6;stroke-width:3}
+.plug{fill:var(--bg);stroke:color-mix(in srgb,var(--fg) 60%,transparent);stroke-width:3;pointer-events:none}
+.hot .wire{stroke:var(--green)}.hot .plug{stroke:var(--green)}
+.hit{fill:none;stroke:transparent;stroke-width:16;cursor:pointer}
+.iso.erasing{cursor:not-allowed}
+.iso.erasing .wires g:hover .wire,.iso.erasing .wires g:hover .plug{stroke:#c0392b}
+.iso.erasing .wires g:hover .wire{stroke-width:6}
+.iso.erasing .dev:hover polygon.topf{stroke:#c0392b;stroke-width:4;filter:none}
 .dev{cursor:grab;touch-action:none;outline:none}.dev:active{cursor:grabbing}
-.dev.sel polygon.topf{stroke:var(--green);stroke-width:3}.dev.from polygon.topf{stroke:#e0a100;stroke-width:3}
+.iso.cabling .dev{cursor:crosshair}
+.dev.sel polygon.topf{stroke:var(--green);stroke-width:3}
+.dev.from polygon.topf{stroke:#e0a100;stroke-width:4}
+.dev.tgt-ok polygon.topf{stroke:#2ea05a;stroke-width:3}.dev.tgt-ko{opacity:.45;cursor:not-allowed}
 .dev:focus-visible polygon.topf{stroke:var(--neon,#0af);stroke-width:3}
 .dev:hover polygon.topf{filter:brightness(1.12)}
 .ic{fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 .lbl{font:700 12px var(--font);fill:var(--fg);paint-order:stroke;stroke:var(--bg);stroke-width:4px;pointer-events:none}
-.bub circle{fill:#fff;stroke:#2f7d6d;stroke-width:2}.bub path{fill:none;stroke:#2f7d6d;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.bub.bad circle{fill:#fdeaea;stroke:#c0392b}.bub.bad path{stroke:#c0392b}
+.ports circle{fill:var(--bg);stroke:var(--fg);stroke-width:1.5;pointer-events:none}.ports circle.used{fill:var(--fg)}
+.cards{pointer-events:none}
+.card{fill:var(--card);stroke:color-mix(in srgb,var(--fg) 25%,transparent);stroke-width:1.2}
+.card.tail{stroke:none}
+.cic{fill:none;stroke:#2f7d6d;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.ctx{font:700 12px var(--font);fill:var(--fg)}
+.bad .cic{stroke:#c0392b}.bad .ctx{fill:#b3261e}
+.mode{position:absolute;top:10px;left:50%;transform:translateX(-50%);max-width:calc(100% - 100px);margin:0;padding:7px 14px;border-radius:999px;font:700 13px var(--font);color:#fff;pointer-events:none;text-align:center;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+.mode.cab{background:#2f6f4f}.mode.era{background:#b3261e}.mode.mod{background:#2f7d6d}
 .empty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;pointer-events:none;padding:0 16px}
-.drawer{position:absolute;top:8px;right:8px;max-height:calc(100% - 16px);width:min(236px,80%);overflow:auto;padding:8px;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,var(--card) 96%,transparent);box-shadow:0 6px 24px rgba(0,0,0,.18);display:flex;flex-direction:column;justify-content:flex-start;align-content:flex-start;gap:8px;transform:translateX(calc(100% + 16px));transition:transform .22s ease;visibility:hidden}
-.drawer.open{transform:none;visibility:visible}
+/* Panneau latéral : la flèche reste toujours visible au milieu du bord, même panneau fermé */
+.dwrap{position:absolute;top:8px;right:8px;bottom:8px;width:min(236px,78%);display:flex;align-items:center;transform:translateX(calc(100% + 8px));transition:transform .28s cubic-bezier(.22,.8,.3,1);pointer-events:none}
+.dwrap.open{transform:none}
+.handle{position:absolute;left:-34px;top:50%;transform:translateY(-50%);z-index:1;display:grid;place-items:center;width:34px;height:72px;padding:0;border:1px solid var(--line);border-right:0;border-radius:12px 0 0 12px;background:var(--card);color:var(--fg);cursor:pointer;pointer-events:auto;box-shadow:-3px 2px 10px rgba(0,0,0,.14)}
+.dwrap.open .handle{box-shadow:none}
+.handle:hover{background:var(--green);color:var(--on-green)}
+.handle svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+.drawer{pointer-events:auto;width:100%;max-height:100%;overflow:auto;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--card);box-shadow:0 6px 24px rgba(0,0,0,.18);display:flex;flex-direction:column;justify-content:flex-start;gap:8px}
 .drawer>section{flex:none;margin:0;padding:0}
 .drawer h3{margin:0 0 4px;font:700 12px var(--font)}.drawer h3 small{font-weight:500;opacity:.75;margin-left:4px}
 .items{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
 .item{display:grid;justify-items:center;align-content:start;gap:2px;padding:5px 2px;min-height:58px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--fg);font:600 12px/1.1 var(--font);text-align:center;cursor:grab;touch-action:none}
 .item:hover,.item.armed{border-color:var(--green)}.item.armed{box-shadow:0 0 0 3px color-mix(in srgb,var(--green) 28%,transparent)}
-.chip{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:8px;background:#555}
-.chip.m{background:#2f7d6d}.chip svg{width:18px;height:18px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.chip{display:inline-grid;place-items:center;flex:none;width:30px;height:30px;border-radius:8px;background:#555}
+.chip.m{background:#2f7d6d}.chip.big{width:48px;height:48px;border-radius:12px}
+.chip svg{width:18px;height:18px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.chip.big svg{width:28px;height:28px}
 .status{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);max-width:calc(100% - 24px);margin:0;padding:5px 12px;border-radius:999px;background:var(--card);border:1px solid var(--line);font:600 12px var(--font);text-align:center;pointer-events:none}
-.insp{padding:10px;margin:0;position:absolute;left:8px;bottom:44px;width:min(320px,calc(100% - 16px));max-height:60%;overflow:auto;display:grid;gap:8px;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--card);box-shadow:0 6px 24px rgba(0,0,0,.18)}
-.insp p{margin:0;font-size:13px}.ihead{display:flex;gap:8px;align-items:center}.ihead div{display:grid;flex:1}.ihead small{opacity:.8}
-.fld{display:grid;gap:3px;font:600 12px var(--font)}.fld input{min-height:40px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);font:inherit}
-.chk{display:flex;gap:8px;align-items:center;font:600 13px var(--font)}.chk input{width:20px;height:20px;accent-color:var(--green)}
-.mods{display:flex;flex-wrap:wrap;gap:5px}
-.mchip{display:inline-flex;gap:5px;align-items:center;padding:3px 3px 3px 8px;border:1px solid var(--line);border-radius:999px;font:600 12px var(--font)}
-.mchip svg{width:15px;height:15px;fill:none;stroke:#2f7d6d;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.mchip button{min-width:30px;min-height:30px;border:0;border-radius:50%;background:transparent;color:inherit;font-size:18px;cursor:pointer}
-.hint{opacity:.8}
-.ghost{position:fixed;z-index:300;pointer-events:none;transform:translate(-50%,-50%);opacity:.9}
+.ghost{position:fixed;left:0;top:0;z-index:300;pointer-events:none;opacity:.9}
+/* Fenêtre de l'équipement */
+.dlg{width:min(680px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:0;border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--fg);box-shadow:0 20px 60px rgba(0,0,0,.4)}
+.dlg::backdrop{background:rgba(0,0,0,.5)}
+.dbox{display:flex;flex-direction:column;max-height:calc(100dvh - 24px)}
+.dhead{display:flex;gap:12px;align-items:center;padding:16px 18px;border-bottom:1px solid var(--line)}
+.dtitle{flex:1;min-width:0}.dtitle h2{margin:0;font-size:22px;overflow-wrap:anywhere}.dtitle p{margin:2px 0 0;opacity:.8;font-size:14px}
+.dtabs{display:flex;gap:4px;padding:8px 18px 0;border-bottom:1px solid var(--line)}
+.dtabs button{min-height:44px;padding:0 16px;border:0;border-bottom:3px solid transparent;background:none;color:var(--fg);font:600 14px var(--font);cursor:pointer}
+.dtabs button.on{border-bottom-color:var(--green);color:var(--green)}
+.dpane{display:grid;gap:14px;align-content:start;padding:18px;overflow:auto;min-height:280px}
+.dd{margin:0;color:var(--muted)}
+.fld{display:grid;gap:4px;font:600 13px var(--font)}.fld input{min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--fg);font:inherit}
+.score{display:flex;gap:16px;align-items:center;padding:14px;border:1px solid var(--line);border-radius:12px}
+.score p{margin:2px 0 0;font-size:14px}
+.ring{--c:#2ea05a;display:grid;place-items:center;flex:none;width:64px;height:64px;border-radius:50%;background:conic-gradient(var(--c) calc(var(--p) * 1%),color-mix(in srgb,var(--fg) 14%,transparent) 0)}
+.ring strong{display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:var(--card);font-size:14px}
+.score.mid .ring{--c:#e0a100}.score.low .ring{--c:#c0392b}
+.sw{display:flex;gap:12px;align-items:center;padding:12px 14px;border:1px solid var(--line);border-radius:12px;cursor:pointer}
+.sw input{width:24px;height:24px;accent-color:var(--green)}.sw span{display:grid}.sw small{opacity:.8}
+.check{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.check li{display:flex;gap:10px;align-items:center;min-height:36px;color:#b3261e;font-weight:600}
+.check li.done{color:var(--fg);font-weight:500}
+.tick{display:grid;place-items:center;flex:none;width:24px;height:24px;border-radius:50%;background:color-mix(in srgb,#c0392b 14%,transparent);font-size:13px}
+.check li.done .tick{background:color-mix(in srgb,#2ea05a 20%,transparent);color:#1f7a45}
+.mini{margin-left:auto;min-height:32px;padding:0 12px;border:1px solid var(--green);border-radius:8px;background:none;color:var(--green);font:700 12px var(--font);cursor:pointer}
+.mini:hover{background:var(--green);color:var(--on-green)}
+.mlist{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.mlist li{display:flex;gap:12px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:12px}
+.mlist li.on{border-color:var(--green);background:color-mix(in srgb,var(--green) 8%,transparent)}
+.mt{display:grid;flex:1;min-width:0}.mt small{opacity:.8;font-size:13px}
+.dfoot{display:flex;justify-content:flex-end;padding:12px 18px;border-top:1px solid var(--line)}
 </style>

@@ -31,7 +31,7 @@ const TOOLS = [
   { id: '2fa', label: 'Double authentification', title: 'Double authentification (TOTP)', comp: defineAsyncComponent(() => import('../components/cyber/TotpLab.vue')),
     intro: "Le code à 6 chiffres de ton appli d'authentification n'a rien de magique : c'est un calcul. Comme celui qui protège l'administration de ce site.",
     takeaway: "Un second facteur bloque la plupart des vols de mots de passe. Limiter les essais reste indispensable (1 million de codes possibles)." },
-  { id: 'sandbox', label: 'Bac à sable réseau', title: 'Bac à sable réseau isométrique', comp: defineAsyncComponent(() => import('../components/cyber/SandboxLab.vue')),
+  { id: 'sandbox', bleed: true, label: 'Bac à sable réseau', title: 'Bac à sable réseau isométrique', comp: defineAsyncComponent(() => import('../components/cyber/SandboxLab.vue')),
     intro: "Construis ton propre réseau : glisse des équipements sur la grille, relie-les par des câbles et équipe-les de modules de sécurité.",
     takeaway: "Un réseau bien conçu sépare les zones, limite ce qui est exposé et protège chaque machine individuellement." },
   { id: 'reseau', label: 'Carte réseau', title: 'Infrastructure et attaques simulées', comp: defineAsyncComponent(() => import('../components/cyber/NetworkLab.vue')),
@@ -55,17 +55,6 @@ async function onKey(e) {
   tabs.value?.querySelector('[aria-selected=true]')?.focus()
 }
 
-const MEASURES = [
-  ['En-têtes de sécurité', "CSP stricte (scripts du site uniquement), HSTS, nosniff, anti-clickjacking, COOP/CORP, Permissions-Policy."],
-  ['Base de données', "Uniquement des requêtes préparées (Cloudflare D1) : l'injection SQL n'a pas de prise."],
-  ['Administration', "Mot de passe de 14 caractères minimum + double authentification TOTP, essais limités, adresse verrouillée après des échecs répétés."],
-  ['Formulaire de contact', "Défi anti-robot par preuve de travail signée, champ piège, limites de débit, plafond quotidien, adresses jetables refusées."],
-  ['Requêtes sensibles', "Contrôle de l'origine (anti-CSRF) sur les actions qui modifient des données."],
-  ['Journaux', "Secrets masqués et caractères de contrôle retirés (pas de fausses lignes de log), conservation limitée à 30 jours."],
-  ['Code exécuté', "Les démos des articles tournent dans un iframe sandbox sans accès au site ni au réseau. Le contenu riche est nettoyé avant affichage."],
-  ['Réaction', "Alertes, bannissement d'adresses ou de pays depuis l'admin, sauvegardes automatiques."],
-]
-
 usePageMeta(() => ({
   title: 'Laboratoire cybersécurité',
   description: "Mini-laboratoire interactif de Guillaume Rouyer : hachage, mots de passe, JWT, injection SQL, XSS, en-têtes HTTP, double authentification et une carte d'infrastructure avec attaques simulées côté serveur.",
@@ -74,7 +63,13 @@ usePageMeta(() => ({
 </script>
 
 <template>
-  <div class="cyber">
+  <div v-if="active.bleed" class="bleed">
+    <Suspense>
+      <component :is="active.comp" :key="active.id" @exit="select('hash')" />
+      <template #fallback><p class="lab-note" role="status">Chargement…</p></template>
+    </Suspense>
+  </div>
+  <div v-else class="cyber">
     <header class="hero">
       <div class="container">
         <p class="eyebrow"><span aria-hidden="true">$</span> cybersécurité --laboratoire</p>
@@ -102,19 +97,13 @@ usePageMeta(() => ({
         <aside class="takeaway"><span class="tk-label">À retenir</span><p>{{ active.takeaway }}</p></aside>
       </section>
 
-      <section class="applied" aria-labelledby="applied-title">
-        <h2 id="applied-title">Ce que j'applique sur ce site</h2>
-        <p class="intro">Un portfolio est aussi une surface d'attaque. Voici les protections réellement en place ici.</p>
-        <dl class="measures">
-          <div v-for="[k, v] in MEASURES" :key="k"><dt>{{ k }}<span class="on">actif</span></dt><dd>{{ v }}</dd></div>
-        </dl>
-        <p class="lab-note">Tu peux le vérifier toi-même : l'onglet « En-têtes HTTP » analyse ce site en un clic.</p>
-      </section>
     </div>
   </div>
 </template>
 
 <style scoped>
+/* Outil plein écran (bac à sable) : tout l'espace sous l'en-tête du site */
+.bleed{height:calc(100dvh - var(--header-h,66px));min-height:480px}
 /* Bandeau d'en-tête toujours sombre : l'identité « terminal » du labo, en thème clair comme sombre */
 .hero{position:relative;overflow:hidden;padding:72px 0 52px;background:#07140d;color:#e8f5ec;
   background-image:radial-gradient(60% 120% at 85% 0,rgba(57,255,136,.16),transparent 60%),linear-gradient(rgba(57,255,136,.06) 1px,transparent 1px),linear-gradient(90deg,rgba(57,255,136,.06) 1px,transparent 1px);
@@ -138,18 +127,11 @@ h1 em{font-style:normal;color:#39ff88}
 .tab[aria-selected=true] .num{color:inherit}
 .tab:focus-visible{outline:3px solid var(--neon);outline-offset:2px}
 .panel{display:grid;gap:18px;padding:0} /* la règle globale `section` ajoute 72 px : on l'annule */
-.panel h2,.applied h2{margin:0;font-size:clamp(26px,3.6vw,36px)}
+.panel h2{margin:0;font-size:clamp(26px,3.6vw,36px)}
 .intro{margin:0;max-width:70ch;color:var(--muted);font-size:17px}
 .takeaway{display:grid;gap:6px;padding:18px 22px;border:1px solid color-mix(in srgb,var(--green) 40%,var(--line));border-radius:14px;background:color-mix(in srgb,var(--green) 8%,var(--card))}
 .takeaway p{margin:0}
 .tk-label{color:var(--green);font:700 12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.12em;text-transform:uppercase}
 .tk-label::before{content:'✓ '}
-.applied{display:grid;gap:16px;margin-top:72px;padding:48px 0 0;border-top:1px solid var(--line)}
-.measures{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:14px;margin:0}
-.measures div{padding:18px 20px;border:1px solid var(--line);border-top:3px solid var(--green);border-radius:var(--radius);background:var(--card)}
-.measures dt{display:flex;justify-content:space-between;gap:10px;align-items:center;font:600 16px var(--serif)}
-.on{padding:2px 8px;border-radius:999px;background:color-mix(in srgb,var(--green) 16%,transparent);color:var(--green);font:600 12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.06em;text-transform:uppercase}
-.on::before{content:'';display:inline-block;width:6px;height:6px;margin-right:6px;border-radius:50%;background:currentColor}
-.measures dd{margin:8px 0 0;color:var(--muted);font-size:15px}
 @media (max-width:600px){.hero{padding:48px 0 36px}}
 </style>

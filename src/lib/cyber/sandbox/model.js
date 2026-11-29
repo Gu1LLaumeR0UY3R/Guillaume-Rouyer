@@ -61,6 +61,18 @@ export const MODULES = {
     desc: "Chiffre le Wi-Fi avec une clé forte : un voisin ne peut plus écouter ni s'inviter." },
 }
 
+// Modules recommandés par type d'équipement (sert à la fiche et au score de durcissement)
+export const RECO = {
+  pc: ['antivirus', 'diskenc', 'mfa', 'pwd', 'hostfw', 'logs'], laptop: ['antivirus', 'diskenc', 'mfa', 'pwd', 'hostfw', 'logs'],
+  server: ['antivirus', 'waf', 'tls', 'mfa', 'pwd', 'hostfw', 'logs', 'diskenc'], db: ['diskenc', 'tls', 'pwd', 'hostfw', 'logs'],
+  backup: ['diskenc', 'immutable'], router: ['pwd', 'logs', 'ids'], firewall: ['pwd', 'logs', 'ids'], switch: ['pwd'], wifi: ['wpa3', 'pwd'], vpn: ['mfa', 'pwd'], iot: ['pwd'],
+}
+export function checklist(d) {
+  const items = (RECO[d.type] ?? []).map((m) => ({ id: m, kind: 'module', done: d.modules.includes(m) }))
+  if (TYPES[d.type].host) items.unshift({ id: 'update', kind: 'update', done: d.updated })
+  const done = items.filter((i) => i.done).length
+  return { items, done, total: items.length, pct: items.length ? Math.round((100 * done) / items.length) : 100 }
+}
 export const compatible = (moduleId, type) => !!MODULES[moduleId]?.on.includes(type)
 
 // ---------- état ----------
