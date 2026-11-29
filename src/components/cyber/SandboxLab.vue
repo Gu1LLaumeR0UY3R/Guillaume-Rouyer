@@ -395,7 +395,7 @@ const ghostColor = computed(() => (drag.kind === 'module' ? '#2f7d6d' : TYPES[dr
         </button>
         <aside id="sb-drawer" class="drawer" aria-label="Équipements et modules">
           <section v-for="[title, items] in groups" :key="title">
-            <h3>{{ title }}</h3>
+            <h2>{{ title }}</h2>
             <div class="items">
               <button v-for="t in items" :key="t" class="item" :title="TYPES[t].desc" @pointerdown.prevent="startDrag('device', t, $event)" @keydown.enter.prevent="place(t)" @keydown.space.prevent="place(t)">
                 <span class="chip" :style="{ background: TYPES[t].color }"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS[TYPES[t].icon]" /></svg></span>
@@ -404,7 +404,7 @@ const ghostColor = computed(() => (drag.kind === 'module' ? '#2f7d6d' : TYPES[dr
             </div>
           </section>
           <section>
-            <h3>Modules <small>à glisser sur un équipement</small></h3>
+            <h2>Modules <small>à glisser sur un équipement</small></h2>
             <div class="items">
               <button v-for="(m, id) in MODULES" :key="id" class="item mod" :class="{ armed: armed === id }" :aria-pressed="armed === id" :title="m.desc" @pointerdown.prevent="startDrag('module', id, $event)" @keydown.enter.prevent="armed = armed === id ? null : id" @keydown.space.prevent="armed = armed === id ? null : id">
                 <span class="chip m"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS[m.icon]" /></svg></span>
@@ -540,7 +540,7 @@ const ghostColor = computed(() => (drag.kind === 'module' ? '#2f7d6d' : TYPES[dr
 .handle svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
 .drawer{pointer-events:auto;width:100%;max-height:100%;overflow:auto;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--card);box-shadow:0 6px 24px rgba(0,0,0,.18);display:flex;flex-direction:column;justify-content:flex-start;gap:8px}
 .drawer>section{flex:none;margin:0;padding:0}
-.drawer h3{margin:0 0 4px;font:700 12px var(--font)}.drawer h3 small{font-weight:500;opacity:.75;margin-left:4px}
+.drawer h2{margin:0 0 4px;font:700 12px var(--font)}.drawer h2 small{font-weight:500;opacity:.75;margin-left:4px}
 .items{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
 .item{display:grid;justify-items:center;align-content:start;gap:2px;padding:5px 2px;min-height:58px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--fg);font:600 12px/1.1 var(--font);text-align:center;cursor:grab;touch-action:none}
 .item:hover,.item.armed{border-color:var(--green)}.item.armed{box-shadow:0 0 0 3px color-mix(in srgb,var(--green) 28%,transparent)}
