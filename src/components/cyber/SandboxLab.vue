@@ -6,6 +6,8 @@ import { MODULES, POLICIES, TH, TW, TYPES, VLANS, addDevice, addLink, byId, cell
   linkKey, linksOf, moveDevice, parseState, project, removeDevice, removeLink, rot, setVlan, unequip, unrot, vlanCapable } from '../../lib/cyber/sandbox/model.js'
 import { ICONS } from '../../lib/cyber/sandbox/icons.js'
 import { runTests } from '../../lib/cyber/sandbox/sim.js'
+import { PRESETS, buildPreset } from '../../lib/cyber/sandbox/presets.js'
+import { unlock } from '../../lib/achievements.js'
 
 const emit = defineEmits(['exit'])
 const KEY = 'sandbox:v1'
@@ -41,11 +43,19 @@ function undo() {
   replace(JSON.parse(last)); if (!byId(state, selected.value)) selected.value = null
   cableFrom.value = null; say('Dernière action annulée.')
 }
+let fromPreset = null // identifiant de l'exemple chargé, tant que l'utilisateur n'a rien modifié
+function checkAch() {
+  if (state.devices.length) unlock('architecte')
+  if (state.links.length) unlock('cabliste')
+  if (state.devices.some((d) => d.vlan > 1)) unlock('segmenteur')
+  if (state.devices.reduce((n, d) => n + d.modules.length, 0) >= 10) unlock('durcisseur')
+}
 function act(fn) {
   const before = JSON.stringify(state)
   const r = fn(state)
   if (r && r.ok === false) { say(r.msg); return r }
   history.value.push(before); if (history.value.length > 60) history.value.shift()
+  fromPreset = null; checkAch()
   return r ?? { ok: true }
 }
 onMounted(() => { try { const s = parseState(localStorage.getItem(KEY)); if (s) replace(s) } catch { /* stockage indisponible */ } })
@@ -381,12 +391,16 @@ async function runSim() {
   const out = runTests(state)
   rep_.value = out; stale.value = false; shown.value = 0; flagsOn.value = false; panel.value = true
   if (!out.ready || !out.results.length) return
+  unlock('testeur')
   running.value = true; const tk = ++token
   for (let i = 0; i < out.results.length; i++) {
     for (const st of out.results[i].steps.slice(0, 4)) { await playStep(st, tk); if (tk !== token) return }
     shown.value = i + 1; await wait(200)
   }
   running.value = false; flagsOn.value = true
+  const n = state.devices.length
+  if (out.results.filter((r) => r.status === 'bad').length >= 3) unlock('chasseur')
+  if (!fromPreset) { if (out.score >= 90 && n >= 8) unlock('forteresse'); if (out.score >= 100 && n >= 10) unlock('sansfaille') }
 }
 function stopRun() { token++; running.value = false; shown.value = rep_.value?.results.length ?? 0; flagsOn.value = true; pkEl.value?.setAttribute('visibility', 'hidden') }
 async function replay(r) {
@@ -396,6 +410,22 @@ async function replay(r) {
   running.value = false
 }
 const ST = { ok: ['✓', 'Sûr'], warn: ['!', 'À surveiller'], bad: ['✕', 'Faille'] }
+
+// ---------- exemples de réseaux ----------
+const pdlg = ref(null)
+const openPresets = () => pdlg.value?.showModal()
+function loadPreset(p) {
+  history.value.push(JSON.stringify(state)); if (history.value.length > 60) history.value.shift()
+  replace(buildPreset(p)); selected.value = null; cableFrom.value = null; armed.value = null; setTool('select')
+  rep_.value = null; panel.value = false; stale.value = false; fromPreset = p.id
+  pdlg.value?.close(); say(`Exemple chargé : ${p.title}. ${p.hint}`)
+  nextTick(recenter)
+  try {
+    const seen = new Set(JSON.parse(localStorage.getItem('sandbox:cases') ?? '[]')); seen.add(p.id)
+    localStorage.setItem('sandbox:cases', JSON.stringify([...seen]))
+    if (seen.size >= 4) unlock('exemples')
+  } catch { /* stockage indisponible */ }
+}
 
 // ---------- divers ----------
 function clear() { if (state.devices.length && confirm('Tout effacer ?')) { act((s) => { s.devices = []; s.links = [] }); selected.value = null; say('Plan vidé.') } }
@@ -440,6 +470,7 @@ const ghostColor = computed(() => (drag.kind === 'vlan' ? VLANS[drag.id]?.color 
       <button class="tb" @click="exportJson">⭳ Export</button>
       <button class="tb" @click="fileIn.click()">⭱ Import</button>
       <input ref="fileIn" type="file" accept="application/json,.json" hidden aria-label="Importer un plan JSON" @change="importJson" />
+      <button class="tb" @click="openPresets">Exemples</button>
       <button class="tb danger" :disabled="!state.devices.length" @click="clear">Vider</button>
       <span class="grow"></span>
       <button v-if="rep_ && !panel" class="tb" @click="panel = true">Rapport</button>
@@ -566,6 +597,21 @@ const ghostColor = computed(() => (drag.kind === 'vlan' ? VLANS[drag.id]?.color 
     <div ref="ghost" class="ghost" :style="{ display: drag.on && drag.moved ? 'block' : 'none' }" aria-hidden="true">
       <span class="chip" :style="{ background: ghostColor }"><svg viewBox="0 0 24 24"><path :d="ICONS[ghostIcon] ?? ''" /></svg></span>
     </div>
+
+    <dialog ref="pdlg" class="dlg wide" aria-labelledby="pd-title" @click="(e) => e.target === pdlg && pdlg.close()">
+      <div class="dbox">
+        <header class="dhead"><div class="dtitle"><h2 id="pd-title">Exemples de réseaux</h2><p>Chaque exemple est volontairement imparfait : charge-le, lance le test, puis corrige.</p></div><button class="tb" @click="pdlg.close()">Fermer ✕</button></header>
+        <ul class="plist">
+          <li v-for="p in PRESETS" :key="p.id">
+            <div class="ptop"><strong>{{ p.title }}</strong><span class="lvl">{{ p.level }}</span></div>
+            <div class="tags"><span v-for="t in p.tags" :key="t">{{ t }}</span></div>
+            <p>{{ p.desc }}</p>
+            <p class="try"><strong>À essayer :</strong> {{ p.hint }}</p>
+            <button class="tb on" @click="loadPreset(p)">Charger cet exemple</button>
+          </li>
+        </ul>
+      </div>
+    </dialog>
 
     <dialog ref="dlg" class="dlg" aria-labelledby="dlg-title" @close="onDlgClose" @click="dlgClick">
       <div v-if="md" class="dbox">
@@ -775,5 +821,11 @@ const ghostColor = computed(() => (drag.kind === 'vlan' ? VLANS[drag.id]?.color 
 .mlist li{display:flex;gap:12px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:12px}
 .mlist li.on{border-color:var(--green);background:color-mix(in srgb,var(--green) 8%,transparent)}
 .mt{display:grid;flex:1;min-width:0}.mt small{opacity:.8;font-size:13px}
+.dlg.wide{width:min(900px,calc(100vw - 24px))}
+.plist{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;margin:0;padding:16px 18px;list-style:none;overflow:auto}
+.plist li{display:flex;flex-direction:column;gap:8px;padding:14px;border:1px solid var(--line);border-radius:12px}
+.plist p{margin:0;font-size:14px}.plist .try{color:var(--green)}.plist li .tb{margin-top:auto;justify-content:center}
+.ptop{display:flex;gap:8px;justify-content:space-between;align-items:baseline}.lvl{font:600 12px var(--font);opacity:.8}
+.tags{display:flex;flex-wrap:wrap;gap:4px}.tags span{padding:2px 8px;border-radius:999px;background:color-mix(in srgb,var(--green) 12%,transparent);font:600 12px var(--font)}
 .dfoot{display:flex;justify-content:flex-end;padding:12px 18px;border-top:1px solid var(--line)}
 </style>

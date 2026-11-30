@@ -17,8 +17,17 @@ export const BASE = [
   { id: 'veilleur', emblem: 'eye', rarity: 3, cat: 'Collection', title: 'Veilleur de nuit', desc: 'Visiter le site entre minuit et 5 h.' },
   { id: 'konami', emblem: 'pad', rarity: 4, cat: 'Maîtrise', title: 'Vieille école', desc: 'Saisir le code Konami.' },
   { id: 'sudo', emblem: 'key', rarity: 4, cat: 'Maîtrise', title: 'Tentative d\'intrusion', desc: 'Essayer « sudo » dans le terminal.' },
+  { id: 'architecte', emblem: 'network', rarity: 1, cat: 'Cybersécurité', title: 'Architecte réseau', desc: 'Poser un premier équipement dans le bac à sable.' },
+  { id: 'cabliste', emblem: 'plug', rarity: 1, cat: 'Cybersécurité', title: 'Cabliste', desc: 'Relier deux équipements par un câble.' },
+  { id: 'segmenteur', emblem: 'layers', rarity: 2, cat: 'Cybersécurité', title: 'Segmenteur', desc: 'Placer une machine dans un VLAN.' },
+  { id: 'durcisseur', emblem: 'shield', rarity: 2, cat: 'Cybersécurité', title: 'Durcisseur', desc: 'Installer 10 modules de sécurité sur un même plan.' },
+  { id: 'testeur', emblem: 'bug', rarity: 2, cat: 'Cybersécurité', title: 'Test de résistance', desc: 'Lancer une première simulation d\'attaque.' },
+  { id: 'exemples', emblem: 'compass', rarity: 2, cat: 'Cybersécurité', title: 'Étude de cas', desc: 'Charger 4 exemples de réseaux différents.' },
+  { id: 'chasseur', emblem: 'search', rarity: 3, cat: 'Cybersécurité', title: 'Chasseur de failles', desc: 'Révéler au moins 3 failles en un seul test.' },
+  { id: 'forteresse', emblem: 'castle', rarity: 3, cat: 'Cybersécurité', title: 'Forteresse', desc: 'Obtenir 90/100 ou plus sur un réseau d\'au moins 8 équipements.' },
+  { id: 'sansfaille', emblem: 'star', rarity: 4, cat: 'Cybersécurité', title: 'Sans faille', desc: 'Obtenir 100/100 sur un réseau d\'au moins 10 équipements.' },
 ]
-export const CATS = ['Exploration', 'Collection', 'Découverte', 'Maîtrise']
+export const CATS = ['Exploration', 'Collection', 'Découverte', 'Maîtrise', 'Cybersécurité']
 export const RARITY = { 1: 'Commun', 2: 'Inhabituel', 3: 'Rare', 4: 'Épique' }
 // Textes modifiables depuis l'admin (bloc « succes ») : remplacent le nom, la description et l'icône d'origine.
 const custom = ref({})

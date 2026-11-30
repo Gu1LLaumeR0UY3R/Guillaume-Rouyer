@@ -35,7 +35,7 @@
 .lab-code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px}
 .lab-frame{border:1px dashed var(--line);border-radius:12px;overflow:hidden;background:#fff}
 .lab-frame .demo-frame{display:block;width:100%;border:0;background:#fff}
-.lab-jwt span:nth-child(1){color:#d6336c}.lab-jwt span:nth-child(2){color:#9c36b5}.lab-jwt span:nth-child(3){color:#1c7ed6}
+.lab-jwt span:nth-child(1){color:#b4234f}.lab-jwt span:nth-child(2){color:#8a2aa3}.lab-jwt span:nth-child(3){color:#1565b0}
 :root[data-theme=dark] .lab-jwt span:nth-child(1){color:#ff7aa8}:root[data-theme=dark] .lab-jwt span:nth-child(2){color:#d79cf0}:root[data-theme=dark] .lab-jwt span:nth-child(3){color:#74b9ff}
 .lab-bar{height:6px;border-radius:3px;background:color-mix(in srgb,var(--fg) 14%,transparent);overflow:hidden}
 .lab-bar>i{display:block;height:100%;background:var(--green);transition:width .9s linear}

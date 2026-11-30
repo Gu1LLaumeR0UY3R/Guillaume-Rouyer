@@ -1,9 +1,10 @@
 <script setup>
 // Page /cybersecurite : un mini-laboratoire pédagogique. Chaque outil est chargé à la demande (onglet ouvert).
 // L'onglet actif vit dans l'adresse (?outil=jwt) : on peut partager un lien direct vers une démo.
-import { computed, defineAsyncComponent, nextTick, ref } from 'vue'
+import { computed, defineAsyncComponent } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { usePageMeta } from '../composables/usePageMeta.js'
+import { ICONS } from '../lib/cyber/sandbox/icons.js'
 import '../components/cyber/lab.css'
 
 const route = useRoute()
@@ -34,41 +35,64 @@ const TOOLS = [
   { id: 'sandbox', bleed: true, label: 'Bac à sable réseau', title: 'Bac à sable réseau isométrique', comp: defineAsyncComponent(() => import('../components/cyber/SandboxLab.vue')),
     intro: "Construis ton propre réseau : glisse des équipements sur la grille, relie-les par des câbles et équipe-les de modules de sécurité.",
     takeaway: "Un réseau bien conçu sépare les zones, limite ce qui est exposé et protège chaque machine individuellement." },
-  { id: 'reseau', label: 'Carte réseau', title: 'Infrastructure et attaques simulées', comp: defineAsyncComponent(() => import('../components/cyber/NetworkLab.vue')),
-    intro: "Côté serveur, tout est une question de couches. Pose des équipements, relie-les, protège-les, puis lance des attaques pour voir ce qui passe.",
-    takeaway: "Aucune protection n'est suffisante seule : pare-feu, accès admin cachés derrière un VPN, code sûr, sauvegardes hors ligne et supervision se complètent (défense en profondeur)." },
 ]
 
-const ids = TOOLS.map((t) => t.id)
-const active = computed(() => TOOLS.find((t) => t.id === route.query.outil) ?? TOOLS[0])
-const tabs = ref(null)
-
-const select = (id) => router.replace({ path: '/cybersecurite', query: { outil: id } })
-// Navigation au clavier d'une liste d'onglets : flèches, Début, Fin
-async function onKey(e) {
-  const i = ids.indexOf(active.value.id)
-  const next = { ArrowRight: (i + 1) % ids.length, ArrowLeft: (i + ids.length - 1) % ids.length, Home: 0, End: ids.length - 1 }[e.key]
-  if (next === undefined) return
-  e.preventDefault()
-  await select(ids[next]) // on attend le changement d'adresse avant de déplacer le focus
-  await nextTick()
-  tabs.value?.querySelector('[aria-selected=true]')?.focus()
+// Regroupement par thème, icône et phrase d'accroche de chaque carte de la page d'accueil
+const ART = [{ x: 70, y: 105, h: 18, c: '#b23a48' }, { x: 130, y: 75, h: 12, c: '#4f7cac' }, { x: 190, y: 105, h: 30, c: '#c4642d' }, { x: 250, y: 75, h: 34, c: '#3d6b4f' }, { x: 250, y: 135, h: 24, c: '#5c6b7a' }, { x: 310, y: 105, h: 30, c: '#7a4e7e' }]
+const META = {
+  hash: { group: 'Fondamentaux', icon: 'asterisk', blurb: "Pourquoi une empreinte simple ne protège pas un mot de passe, et ce qui change avec un sel." },
+  mdp: { group: 'Fondamentaux', icon: 'lock', blurb: "Estime en direct le temps nécessaire pour deviner un mot de passe." },
+  '2fa': { group: 'Fondamentaux', icon: 'key', blurb: "Le code à 6 chiffres n'a rien de magique : génère-le toi-même." },
+  jwt: { group: 'Web', icon: 'tls', blurb: "Lis, falsifie et vérifie un jeton, dont l'attaque alg: none." },
+  sql: { group: 'Web', icon: 'database', blurb: "Une apostrophe ouvre toute la base : code vulnérable contre requête préparée." },
+  xss: { group: 'Web', icon: 'bug', blurb: "Du code injecté s'exécute chez les visiteurs : démo dans un cadre isolé." },
+  headers: { group: 'Web', icon: 'shieldcheck', blurb: "Note les en-têtes de sécurité d'un site, le tien ou un autre." },
+  sandbox: { group: 'Réseau et serveur', icon: 'router', blurb: "Construis un réseau, découpe-le en VLAN, ajoute une DMZ et lance des attaques simulées." },
 }
+TOOLS.forEach((t) => Object.assign(t, META[t.id]))
+const GROUPS = ['Réseau et serveur', 'Fondamentaux', 'Web'].map((name) => ({ name, tools: TOOLS.filter((t) => t.group === name) }))
+const ALIAS = { reseau: 'sandbox' } // ancien lien vers la carte réseau
+const active = computed(() => TOOLS.find((t) => t.id === (ALIAS[route.query.outil] ?? route.query.outil)) ?? null)
+const link = (t) => ({ path: '/cybersecurite', query: { outil: t.id } })
+const back = () => router.push('/cybersecurite')
 
 usePageMeta(() => ({
-  title: 'Laboratoire cybersécurité',
-  description: "Mini-laboratoire interactif de Guillaume Rouyer : hachage, mots de passe, JWT, injection SQL, XSS, en-têtes HTTP, double authentification et une carte d'infrastructure avec attaques simulées côté serveur.",
+  title: active.value ? `${active.value.title} · Laboratoire cybersécurité` : 'Laboratoire cybersécurité',
+  description: active.value ? active.value.intro : "Mini-laboratoire interactif de Guillaume Rouyer : hachage, mots de passe, JWT, injection SQL, XSS, en-têtes HTTP, double authentification et un bac à sable réseau isométrique avec VLAN, DMZ et attaques simulées.",
   canonical: '/cybersecurite',
 }))
 </script>
 
 <template>
-  <div v-if="active.bleed" class="bleed">
+  <div v-if="active?.bleed" class="bleed">
     <Suspense>
-      <component :is="active.comp" :key="active.id" @exit="select('hash')" />
+      <component :is="active.comp" :key="active.id" @exit="back" />
       <template #fallback><p class="lab-note" role="status">Chargement…</p></template>
     </Suspense>
   </div>
+
+  <div v-else-if="active" class="cyber">
+    <header class="hero slim">
+      <div class="container">
+        <RouterLink to="/cybersecurite" class="backlink"><span aria-hidden="true">←</span> Tous les outils</RouterLink>
+        <p class="eyebrow"><span aria-hidden="true">$</span> {{ active.group.toLowerCase() }}</p>
+        <h1>{{ active.title }}</h1>
+        <p class="lead">{{ active.intro }}</p>
+      </div>
+    </header>
+    <div class="container body">
+      <section class="panel" :aria-label="active.title">
+        <h2 class="sr">Démonstration</h2>
+        <Suspense>
+          <component :is="active.comp" :key="active.id" />
+          <template #fallback><p class="lab-note" role="status">Chargement de la démo…</p></template>
+        </Suspense>
+        <aside class="takeaway"><span class="tk-label">À retenir</span><p>{{ active.takeaway }}</p></aside>
+        <RouterLink to="/cybersecurite" class="backlink dark"><span aria-hidden="true">←</span> Retour aux outils</RouterLink>
+      </section>
+    </div>
+  </div>
+
   <div v-else class="cyber">
     <header class="hero">
       <div class="container">
@@ -81,22 +105,29 @@ usePageMeta(() => ({
       </div>
     </header>
 
-    <div class="container body" id="labo">
-      <div ref="tabs" class="tabs" role="tablist" aria-label="Outils du laboratoire" @keydown="onKey">
-        <button v-for="t in TOOLS" :id="`tab-${t.id}`" :key="t.id" class="tab" role="tab" type="button"
-          :aria-selected="t.id === active.id" :aria-controls="`panel-${t.id}`" :tabindex="t.id === active.id ? 0 : -1" @click="select(t.id)"><span class="num" aria-hidden="true">{{ String(TOOLS.indexOf(t) + 1).padStart(2, '0') }}</span>{{ t.label }}</button>
-      </div>
-
-      <section :id="`panel-${active.id}`" class="panel" role="tabpanel" :aria-labelledby="`tab-${active.id}`">
-        <h2>{{ active.title }}</h2>
-        <p class="intro">{{ active.intro }}</p>
-        <Suspense>
-          <component :is="active.comp" :key="active.id" />
-          <template #fallback><p class="lab-note" role="status">Chargement de la démo…</p></template>
-        </Suspense>
-        <aside class="takeaway"><span class="tk-label">À retenir</span><p>{{ active.takeaway }}</p></aside>
+    <div class="container body home">
+      <section v-for="g in GROUPS" :key="g.name" class="group" :aria-labelledby="`g-${g.name}`">
+        <h2 :id="`g-${g.name}`">{{ g.name }}</h2>
+        <div class="cards">
+          <RouterLink v-for="t in g.tools" :key="t.id" :to="link(t)" class="card" :class="{ feat: t.bleed }">
+            <svg v-if="t.bleed" class="art" viewBox="0 0 380 210" aria-hidden="true">
+              <g class="wires"><path d="M70 120 L130 90 L190 120" /><path d="M190 120 L250 90" /><path d="M190 120 L250 150 L310 120" /></g>
+              <g v-for="b in ART" :key="b.x + '-' + b.y">
+                <polygon :points="`${b.x - 30},${b.y} ${b.x},${b.y + 15} ${b.x},${b.y + 15 + b.h} ${b.x - 30},${b.y + b.h}`" :fill="b.c" /><polygon :points="`${b.x - 30},${b.y} ${b.x},${b.y + 15} ${b.x},${b.y + 15 + b.h} ${b.x - 30},${b.y + b.h}`" fill="#000" opacity=".28" />
+                <polygon :points="`${b.x},${b.y + 15} ${b.x + 30},${b.y} ${b.x + 30},${b.y + b.h} ${b.x},${b.y + 15 + b.h}`" :fill="b.c" /><polygon :points="`${b.x},${b.y + 15} ${b.x + 30},${b.y} ${b.x + 30},${b.y + b.h} ${b.x},${b.y + 15 + b.h}`" fill="#000" opacity=".5" />
+                <polygon :points="`${b.x},${b.y - 15} ${b.x + 30},${b.y} ${b.x},${b.y + 15} ${b.x - 30},${b.y}`" :fill="b.c" />
+              </g>
+            </svg>
+            <span v-else class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS[t.icon]" /></svg></span>
+            <span class="txt">
+              <span v-if="t.bleed" class="badge">Nouveau · bac à sable</span>
+              <h3>{{ t.title }}</h3>
+              <span class="bl">{{ t.blurb }}</span>
+              <span class="go">Ouvrir <span aria-hidden="true">→</span></span>
+            </span>
+          </RouterLink>
+        </div>
       </section>
-
     </div>
   </div>
 </template>
@@ -118,14 +149,7 @@ h1 em{font-style:normal;color:#39ff88}
 .facts li{padding:8px 14px;border:1px solid rgba(57,255,136,.35);border-radius:999px;background:rgba(57,255,136,.08);color:#d6ecdc;font:500 14px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 .facts strong{color:#39ff88}
 .body{padding-top:0;padding-bottom:72px}
-/* Onglets : une seule ligne qui défile sur mobile, collée sous l'en-tête du site */
-.tabs{position:sticky;top:var(--header-h,66px);z-index:5;display:flex;gap:6px;margin:0 calc(-1 * clamp(20px,5vw,48px)) 32px;padding:12px clamp(20px,5vw,48px);overflow-x:auto;scrollbar-width:thin;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
-.tab{flex:none;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--muted);font:600 15px var(--font);cursor:pointer;white-space:nowrap;transition:background .15s,color .15s}
-.tab .num{color:var(--green);font:600 12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;opacity:.8}
-.tab:hover{color:var(--fg);background:color-mix(in srgb,var(--green) 10%,transparent)}
-.tab[aria-selected=true]{border-color:var(--green);background:var(--green);color:var(--on-green)}
-.tab[aria-selected=true] .num{color:inherit}
-.tab:focus-visible{outline:3px solid var(--neon);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .panel{display:grid;gap:18px;padding:0} /* la règle globale `section` ajoute 72 px : on l'annule */
 .panel h2{margin:0;font-size:clamp(26px,3.6vw,36px)}
 .intro{margin:0;max-width:70ch;color:var(--muted);font-size:17px}
@@ -134,4 +158,27 @@ h1 em{font-style:normal;color:#39ff88}
 .tk-label{color:var(--green);font:700 12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.12em;text-transform:uppercase}
 .tk-label::before{content:'✓ '}
 @media (max-width:600px){.hero{padding:48px 0 36px}}
+.hero.slim{padding:36px 0 32px}.hero.slim h1{max-width:none;font-size:clamp(26px,4.4vw,40px)}.hero.slim .lead{margin:0}
+.backlink{display:inline-flex;align-items:center;gap:8px;min-height:44px;margin:0 0 8px;padding:0 14px 0 10px;border:1px solid rgba(57,255,136,.4);border-radius:999px;color:#d6ecdc;font:600 14px var(--font);text-decoration:none}
+.backlink:hover{background:rgba(57,255,136,.14)}
+.backlink.dark{margin:8px 0 0;border-color:var(--line);color:var(--fg);justify-self:start}.backlink.dark:hover{background:color-mix(in srgb,var(--green) 10%,transparent)}
+.body.home{padding-top:48px;display:grid;gap:48px}
+.group{display:grid;gap:16px;padding:0}
+.group h2{margin:0;font-size:clamp(22px,3vw,28px)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px}
+.card{display:flex;flex-direction:column;gap:14px;padding:20px;border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--fg);text-decoration:none;transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}
+.card:hover,.card:focus-visible{transform:translateY(-3px);border-color:var(--green);box-shadow:0 10px 28px rgba(0,0,0,.12)}
+.card:focus-visible{outline:3px solid var(--neon);outline-offset:2px}
+.ico{display:grid;place-items:center;width:52px;height:52px;border-radius:14px;background:linear-gradient(135deg,color-mix(in srgb,var(--green) 85%,#000),var(--green))}
+.ico svg{width:28px;height:28px;fill:none;stroke:var(--on-green);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.txt{display:flex;flex-direction:column;gap:8px;flex:1}
+.card h3{margin:0;font-size:20px}
+.bl{color:var(--muted);font-size:15px;line-height:1.45}
+.go{margin-top:auto;padding-top:6px;color:var(--green);font-weight:700}
+.card.feat{grid-column:1/-1;flex-direction:row;align-items:center;gap:28px;padding:24px 28px;background:linear-gradient(120deg,#07140d,#0e2a1b);border-color:rgba(57,255,136,.4);color:#e8f5ec}
+.card.feat h3{color:#fff;font-size:clamp(24px,3vw,32px)}.card.feat .bl{color:#b9d3c1;font-size:17px;max-width:52ch}.card.feat .go{color:#39ff88}
+.badge{align-self:flex-start;padding:3px 12px;border-radius:999px;background:#39ff88;color:#06220f;font:700 12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.art{flex:none;width:min(380px,44%);height:auto}
+.art .wires path{fill:none;stroke:#39ff88;stroke-width:3;stroke-linejoin:round;opacity:.7}
+@media (max-width:700px){.card.feat{flex-direction:column;align-items:flex-start}.art{width:100%}}
 </style>
