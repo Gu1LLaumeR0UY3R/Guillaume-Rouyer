@@ -31,6 +31,16 @@ export const TYPES = {
     desc: "Contient les données de l'entreprise. Ne doit jamais être joignable directement depuis Internet." },
   backup: { label: 'Sauvegarde (NAS)', short: 'Sauvegarde', icon: 'archive', color: '#8a6d3b', h: 28, ports: 1, host: true,
     desc: "Garde des copies des données pour tout restaurer après une panne ou un rançongiciel." },
+  mail: { label: 'Serveur de messagerie', short: 'Messagerie', icon: 'mail', color: '#a1665e', h: 30, ports: 1, host: true,
+    desc: "Reçoit et distribue les courriels. Sans filtre antispam, c'est l'autoroute du hameçonnage vers les postes." },
+  ad: { label: 'Annuaire (Active Directory)', short: 'Annuaire', icon: 'users', color: '#4d6a94', h: 36, ports: 1, host: true,
+    desc: "Garde tous les comptes et mots de passe de l'entreprise. S'il tombe, tout le domaine tombe avec lui." },
+  siem: { label: 'Supervision (SIEM)', short: 'SIEM', icon: 'monitor', color: '#2d6a8f', h: 30, ports: 1, host: true,
+    desc: "Centralise les journaux de toutes les machines et lève des alertes. Sans lui, on ne voit pas les attaques." },
+  honeypot: { label: 'Pot de miel', short: 'Pot de miel', icon: 'honey', color: '#b8891f', h: 22, ports: 1, host: true,
+    desc: "Un faux serveur appétissant. Personne de légitime n'y va : dès qu'on le touche, une alerte part." },
+  cdn: { label: 'Anti-DDoS / CDN', short: 'Anti-DDoS', icon: 'cloud', color: '#5b8fd1', h: 18, ports: 2, host: false,
+    desc: "Absorbe les vagues de requêtes avant qu'elles n'atteignent ton pare-feu et tes serveurs." },
   iot: { label: 'Caméra / imprimante', short: 'Objet', icon: 'camera', color: '#a3a380', h: 16, ports: 1, host: true,
     desc: "Un objet connecté. Souvent livré avec un mot de passe par défaut et rarement mis à jour : maillon faible classique." },
 }
@@ -57,19 +67,26 @@ export const MODULES = {
     desc: "Repère les comportements anormaux sur le réseau et lève des alertes." },
   immutable: { label: 'Copie immuable', short: 'Immuable', icon: 'vault', on: ['backup'],
     desc: "Les sauvegardes ne peuvent plus être modifiées ni effacées, même par un administrateur compromis." },
+  antispam: { label: 'Filtre antispam', short: 'Antispam', icon: 'mailshield', on: ['mail'],
+    desc: "Écarte le courriel piégé avant qu'il n'arrive dans une boîte aux lettres." },
   wpa3: { label: 'Wi-Fi chiffré (WPA3)', short: 'WPA3', icon: 'wifilock', on: ['wifi'],
     desc: "Chiffre le Wi-Fi avec une clé forte : un voisin ne peut plus écouter ni s'inviter." },
 }
+
+// Les nouveaux équipements acceptent aussi les modules existants
+const EXTRA_ON = { antivirus: ['mail', 'ad'], diskenc: ['mail', 'ad', 'siem'], mfa: ['ad', 'mail'], pwd: ['mail', 'ad', 'siem'], hostfw: ['mail', 'ad', 'siem'], tls: ['mail', 'siem'], logs: ['mail', 'ad'] }
+for (const [m, t] of Object.entries(EXTRA_ON)) MODULES[m].on.push(...t)
+MODULES.logs.desc = "Envoie les journaux vers le SIEM : on voit les attaques au lieu de les subir en silence. Inutile sans SIEM relié."
 
 // Modules recommandés par type d'équipement (sert à la fiche et au score de durcissement)
 export const RECO = {
   pc: ['antivirus', 'diskenc', 'mfa', 'pwd', 'hostfw', 'logs'], laptop: ['antivirus', 'diskenc', 'mfa', 'pwd', 'hostfw', 'logs'],
   server: ['antivirus', 'waf', 'tls', 'mfa', 'pwd', 'hostfw', 'logs', 'diskenc'], db: ['diskenc', 'tls', 'pwd', 'hostfw', 'logs'],
-  backup: ['diskenc', 'immutable'], router: ['pwd', 'logs', 'ids'], firewall: ['pwd', 'logs', 'ids'], switch: ['pwd'], wifi: ['wpa3', 'pwd'], vpn: ['mfa', 'pwd'], iot: ['pwd'],
+  backup: ['diskenc', 'immutable'], mail: ['antispam', 'antivirus', 'tls', 'pwd', 'hostfw', 'logs', 'diskenc'], ad: ['mfa', 'pwd', 'hostfw', 'logs', 'diskenc', 'antivirus'], siem: ['pwd', 'hostfw', 'diskenc', 'tls'], router: ['pwd', 'logs', 'ids'], firewall: ['pwd', 'logs', 'ids'], switch: ['pwd'], wifi: ['wpa3', 'pwd'], vpn: ['mfa', 'pwd'], iot: ['pwd'],
 }
 export function checklist(d) {
   const items = (RECO[d.type] ?? []).map((m) => ({ id: m, kind: 'module', done: d.modules.includes(m) }))
-  if (TYPES[d.type].host) items.unshift({ id: 'update', kind: 'update', done: d.updated })
+  if (patchable(d)) items.unshift({ id: 'update', kind: 'update', done: d.updated })
   const done = items.filter((i) => i.done).length
   return { items, done, total: items.length, pct: items.length ? Math.round((100 * done) / items.length) : 100 }
 }
@@ -84,19 +101,27 @@ export const VLANS = {
   50: { name: 'Objets connectés', short: 'Objets', color: '#7a5c3a', desc: "Caméras, imprimantes : isolés car peu mis à jour." },
 }
 export const vlanCapable = (type) => !!TYPES[type]?.host || type === 'wifi'
+// Une machine qu'on peut « mettre à jour » (le pot de miel est un leurre : non concerné)
+export const patchable = (d) => !!TYPES[d.type]?.host && d.type !== 'honeypot'
 export const POLICIES = { strict: 'Strict (recommandé)', open: 'Permissif (tout autorisé)' }
-export function setVlan(s, id, vlan) {
-  const d = byId(s, id)
-  if (!d || !vlanCapable(d.type)) return { ok: false, msg: "Le VLAN s'applique aux machines et aux bornes Wi-Fi." }
-  if (!VLANS[vlan]) return { ok: false, msg: 'VLAN inconnu.' }
-  if (d.vlan === vlan) return { ok: false, msg: `« ${d.name} » est déjà dans ce VLAN.` }
-  d.vlan = vlan
-  return { ok: true }
+// ---------- zones peintes au sol ----------
+// Le VLAN d'une machine est celui de la zone peinte sous elle (VLAN 1 « Défaut » si le sol n'est pas peint).
+export const MAX_ZONE_CELLS = 3000
+export const vlanOf = (s, d) => (vlanCapable(d.type) ? s.zones[d.x + ',' + d.y] ?? 1 : undefined)
+export function paintCell(s, x, y, vlan) {
+  if (!inGrid(x, y)) return false
+  const k = x + ',' + y
+  if (!vlan) { if (!(k in s.zones)) return false; delete s.zones[k]; return true }
+  if (!VLANS[vlan] || vlan === 1) { if (vlan === 1 && k in s.zones) { delete s.zones[k]; return true } return false }
+  if (s.zones[k] === vlan) return false
+  if (!(k in s.zones) && Object.keys(s.zones).length >= MAX_ZONE_CELLS) return false
+  s.zones[k] = vlan
+  return true
 }
 export const compatible = (moduleId, type) => !!MODULES[moduleId]?.on.includes(type)
 
 // ---------- état ----------
-export const emptyState = () => ({ v: 1, devices: [], links: [], seq: 1 })
+export const emptyState = () => ({ v: 2, devices: [], links: [], zones: {}, seq: 1 })
 export const clone = (s) => JSON.parse(JSON.stringify(s))
 export const inGrid = (x, y) => Number.isInteger(x) && Number.isInteger(y) && Math.abs(x) <= LIMIT && Math.abs(y) <= LIMIT
 export const deviceAt = (s, x, y) => s.devices.find((d) => d.x === x && d.y === y) ?? null
@@ -123,7 +148,6 @@ export function addDevice(s, type, x, y) {
   if (s.devices.length >= 150) return { ok: false, msg: 'Limite de 150 équipements atteinte.' }
   const n = s.devices.filter((d) => d.type === type).length + 1
   const d = { id: 'd' + s.seq++, type, x, y, name: n > 1 || type === 'internet' ? `${TYPES[type].short} ${n}` : TYPES[type].short, updated: true, modules: [] }
-  if (vlanCapable(type)) d.vlan = 1
   if (type === 'firewall') d.policy = 'strict'
   if (type === 'internet') d.name = 'Internet'
   s.devices.push(d)
@@ -178,8 +202,15 @@ export function parseState(raw) {
     ids.add(d.id); cells.add(d.x + ',' + d.y)
     s.devices.push({ id: d.id, type: d.type, x: d.x, y: d.y, name: String(d.name ?? TYPES[d.type].short).slice(0, 24), updated: d.updated !== false,
       modules: [...new Set((Array.isArray(d.modules) ? d.modules : []).filter((m) => compatible(m, d.type)))],
-      ...(vlanCapable(d.type) ? { vlan: VLANS[d.vlan] ? d.vlan : 1 } : {}), ...(d.type === 'firewall' ? { policy: d.policy === 'open' ? 'open' : 'strict' } : {}) })
+      ...(d.type === 'firewall' ? { policy: d.policy === 'open' ? 'open' : 'strict' } : {}) })
   }
+  if (o.zones && typeof o.zones === 'object') {
+    for (const [k, v] of Object.entries(o.zones)) {
+      const m = /^(-?\d{1,3}),(-?\d{1,3})$/.exec(k)
+      if (m) paintCell(s, Number(m[1]), Number(m[2]), v)
+    }
+  }
+  for (const d of o.devices) if (VLANS[d.vlan] && d.vlan !== 1 && !(d.x + ',' + d.y in s.zones)) paintCell(s, d.x, d.y, d.vlan) // ancien plan : le VLAN de la machine devient une zone
   for (const l of o.links) {
     if (!l || !ids.has(l.a) || !ids.has(l.b)) return null
     const r = addLink(s, l.a, l.b); if (!r.ok) return null

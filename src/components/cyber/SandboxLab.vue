@@ -3,7 +3,7 @@
 // Calcul 100 % local (voir lib/cyber/sandbox/model.js).
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { MODULES, POLICIES, TH, TW, TYPES, VLANS, addDevice, addLink, byId, cellAt, checklist, compatible, deviceAt, emptyState, equip, firstFree,
-  linkKey, linksOf, moveDevice, parseState, project, removeDevice, removeLink, rot, setVlan, unequip, unrot, vlanCapable } from '../../lib/cyber/sandbox/model.js'
+  linkKey, linksOf, moveDevice, paintCell, parseState, patchable, project, removeDevice, removeLink, rot, unequip, unrot, vlanCapable, vlanOf } from '../../lib/cyber/sandbox/model.js'
 import { ICONS } from '../../lib/cyber/sandbox/icons.js'
 import { runTests } from '../../lib/cyber/sandbox/sim.js'
 import { PRESETS, buildPreset } from '../../lib/cyber/sandbox/presets.js'
@@ -36,7 +36,7 @@ const viewBox = computed(() => { const w = size.w / cam.z, h = size.h / cam.z; r
 const vbStr = computed(() => viewBox.value.map((n) => Math.round(n * 10) / 10).join(' '))
 const say = (t) => { msg.value = t }
 
-function replace(s) { state.devices = s.devices; state.links = s.links; state.seq = s.seq }
+function replace(s) { state.devices = s.devices; state.links = s.links; state.zones = s.zones ?? {}; state.seq = s.seq }
 function undo() {
   const last = history.value.pop()
   if (!last) return say('Rien à annuler.')
@@ -47,7 +47,7 @@ let fromPreset = null // identifiant de l'exemple chargé, tant que l'utilisateu
 function checkAch() {
   if (state.devices.length) unlock('architecte')
   if (state.links.length) unlock('cabliste')
-  if (state.devices.some((d) => d.vlan > 1)) unlock('segmenteur')
+  if (Object.keys(state.zones).length) unlock('segmenteur')
   if (state.devices.reduce((n, d) => n + d.modules.length, 0) >= 10) unlock('durcisseur')
 }
 function act(fn) {
@@ -59,7 +59,7 @@ function act(fn) {
   return r ?? { ok: true }
 }
 onMounted(() => { try { const s = parseState(localStorage.getItem(KEY)); if (s) replace(s) } catch { /* stockage indisponible */ } })
-watch(() => [state.devices, state.links], () => { try { localStorage.setItem(KEY, JSON.stringify(state)) } catch { /* ignoré */ } }, { deep: true })
+watch(() => [state.devices, state.links, state.zones], () => { try { localStorage.setItem(KEY, JSON.stringify(state)) } catch { /* ignoré */ } }, { deep: true })
 
 // ---------- géométrie d'affichage ----------
 const sorted = computed(() => state.devices.map((d) => { const [u, v] = rot(d.x, d.y, view.value); return { d, u, v } }).sort((a, b) => a.u + a.v - (b.u + b.v)))
@@ -114,13 +114,14 @@ const portDots = (d) => Array.from({ length: TYPES[d.type].ports }, (_, i) => i 
 // Petites bulles au-dessus des machines : une par module, plus une bulle rouge si le système n'est pas à jour
 const bubbles = (d) => {
   const list = []
-  if (TYPES[d.type].host && !d.updated) list.push({ id: '!', icon: 'warn', bad: true, label: 'Pas à jour' })
+  if (patchable(d) && !d.updated) list.push({ id: '!', icon: 'warn', bad: true, label: 'Pas à jour' })
   d.modules.forEach((m) => list.push({ id: m, icon: MODULES[m].icon, label: MODULES[m].short }))
   return list
 }
-const cap = (d) => `${d.name}, ${TYPES[d.type].label}` + (d.vlan ? `, VLAN ${d.vlan}` : '') + (d.modules.length ? `, ${d.modules.length} module(s)` : '') + (TYPES[d.type].host && !d.updated ? ', pas à jour' : '')
+const cap = (d) => `${d.name}, ${TYPES[d.type].label}` + (vlanCapable(d.type) ? `, VLAN ${vl(d)}` : '') + (d.modules.length ? `, ${d.modules.length} module(s)` : '') + (patchable(d) && !d.updated ? ', pas à jour' : '')
 const tile = (u, v) => poly([[u + 0.04, v + 0.04], [u + 0.96, v + 0.04], [u + 0.96, v + 0.96], [u + 0.04, v + 0.96]], 0)
-const vlabel = (d) => `VLAN ${d.vlan}`
+const vl = (d) => vlanOf(state, d)
+const vlabel = (d) => `VLAN ${vl(d)}`
 
 const hoverPts = computed(() => {
   if (!drag.on || !drag.moved || !drag.cell) return ''
@@ -131,12 +132,11 @@ const hoverOk = computed(() => {
   if (!drag.cell) return false
   const t = deviceAt(state, drag.cell[0], drag.cell[1])
   if (drag.kind === 'module') return !!t && compatible(drag.id, t.type) && !t.modules.includes(drag.id)
-  if (drag.kind === 'vlan') return !!t && vlanCapable(t.type) && t.vlan !== Number(drag.id)
   if (drag.kind === 'move') return !t || t.id === drag.id
   return !t
 })
 const banner = computed(() => {
-  if (armed.value?.startsWith('vlan:')) return { cls: 'mod', txt: `VLAN ${armed.value.slice(5)} en main : clique sur une machine ou une borne Wi-Fi` }
+  if (tool.value === 'zone') return { cls: 'zon', txt: brush.value ? `Zone « ${VLANS[brush.value].name} » : clique ou glisse sur le sol pour peindre (Maj + glisser = déplacer la vue)` : 'Gomme de zone : glisse sur le sol pour effacer la couleur' }
   if (armed.value) return { cls: 'mod', txt: `« ${MODULES[armed.value].label} » en main : clique sur un équipement compatible` }
   if (tool.value === 'cable') return { cls: 'cab', txt: cableFrom.value ? '2. Clique sur l’équipement à relier (vert = possible, rouge = impossible)' : '1. Clique sur le premier équipement à relier' }
   if (tool.value === 'erase') return { cls: 'era', txt: 'Gomme : clique sur un équipement ou un câble pour le supprimer' }
@@ -181,14 +181,13 @@ function onUp(e) {
   stop()
   if (!moved) {
     if (kind === 'device') place(id)
-    else if (kind === 'module' || kind === 'vlan') { const a = kind === 'vlan' ? 'vlan:' + id : id; armed.value = armed.value === a ? null : a; tool.value = 'select'; cableFrom.value = null; say('') }
+    else if (kind === 'module') { const a = id; armed.value = armed.value === a ? null : a; tool.value = 'select'; cableFrom.value = null; say('') }
     else if (kind === 'move') tapDevice(id)
     return
   }
   if (!c) { if (kind === 'move') say('Déposé hors de la grille : rien n’a bougé.'); return }
   if (kind === 'device') { const r = act((s) => addDevice(s, id, c[0], c[1])); if (r.ok) { selected.value = r.device.id; say(`${TYPES[id].label} posé.`) } }
   else if (kind === 'move') { const d = byId(state, id); if (d && (d.x !== c[0] || d.y !== c[1])) act((s) => (moveDevice(s, id, c[0], c[1]) ? { ok: true } : { ok: false, msg: 'Case occupée.' })); selected.value = id }
-  else if (kind === 'vlan') { const t = deviceAt(state, c[0], c[1]); const r = act((s) => setVlan(s, t?.id, Number(id))); if (r.ok) { selected.value = t.id; say(`« ${t.name} » passe dans le VLAN ${id} (${VLANS[id].name}).`) } else if (!t) say('Dépose le VLAN sur une machine ou une borne Wi-Fi.') }
   else if (kind === 'module') { const t = deviceAt(state, c[0], c[1]); const r = act((s) => equip(s, t?.id, id)); if (r.ok) { selected.value = t.id; say(`« ${MODULES[id].label} » installé sur ${t.name}.`) } }
 }
 function place(type) {
@@ -202,10 +201,6 @@ function place(type) {
 // ---------- clics sur les équipements ----------
 let lastTap = { id: '', t: 0 }
 function tapDevice(id) {
-  if (armed.value?.startsWith('vlan:')) {
-    const v = Number(armed.value.slice(5)); const r = act((s) => setVlan(s, id, v)); if (r.ok) say(`VLAN ${v} appliqué.`)
-    selected.value = id; return
-  }
   if (armed.value) {
     const r = act((s) => equip(s, id, armed.value)); if (r.ok) say(`« ${MODULES[armed.value].label} » installé.`)
     selected.value = id; return
@@ -222,6 +217,56 @@ function tapDevice(id) {
   selected.value = id
   if (lastTap.id === id && now - lastTap.t < 380) { lastTap = { id: '', t: 0 }; openModal(id) } else lastTap = { id, t: now }
 }
+// ---------- zones peintes au sol : une machine posée dans une zone est dans son VLAN ----------
+const brush = ref(10) // VLAN peint ; 0 = gomme de zone
+let painting = null
+function selectBrush(v) { setTool('zone'); brush.value = v }
+function startPaint(e) {
+  painting = { before: JSON.stringify(state), n: 0, last: null }
+  paintAt(e.clientX, e.clientY)
+  window.addEventListener('pointermove', paintMove); window.addEventListener('pointerup', endPaint); window.addEventListener('pointercancel', endPaint)
+}
+function paintAt(x, y) {
+  const c = toCell(x, y)
+  if (!c) return
+  const from = painting.last ?? c, n = Math.max(Math.abs(c[0] - from[0]), Math.abs(c[1] - from[1])) // relie les cases sautées quand la souris va vite
+  for (let i = 0; i <= n; i++) { if (paintCell(state, Math.round(from[0] + ((c[0] - from[0]) * i) / (n || 1)), Math.round(from[1] + ((c[1] - from[1]) * i) / (n || 1)), brush.value)) painting.n++ }
+  painting.last = c
+}
+const paintMove = (e) => paintAt(e.clientX, e.clientY)
+function endPaint() {
+  window.removeEventListener('pointermove', paintMove); window.removeEventListener('pointerup', endPaint); window.removeEventListener('pointercancel', endPaint)
+  if (painting?.n) { history.value.push(painting.before); if (history.value.length > 60) history.value.shift(); fromPreset = null; checkAch(); say(brush.value ? `Zone « ${VLANS[brush.value].name} » peinte (${painting.n} case(s)). Les machines posées dessus sont dans ce VLAN.` : `${painting.n} case(s) de zone effacée(s).`) }
+  painting = null
+}
+// rendu du sol : un tracé par VLAN, plus une étiquette par îlot
+const zoneLayer = computed(() => {
+  const by = {}, cellsOf = {}
+  for (const [k, v] of Object.entries(state.zones)) {
+    const [x, y] = k.split(',').map(Number), [u, w] = rot(x, y, view.value)
+    ;(by[v] ??= []).push('M' + poly([[u, w], [u + 1, w], [u + 1, w + 1], [u, w + 1]], 0).replace(/ /g, 'L') + 'Z')
+    ;(cellsOf[v] ??= []).push([u, w])
+  }
+  const paths = Object.entries(by).map(([v, d]) => ({ v: Number(v), d: d.join('') }))
+  const labels = []
+  for (const [v, list] of Object.entries(cellsOf)) {
+    const left = new Set(list.map(([u, w]) => u + ',' + w)), seen = new Set()
+    for (const [u0, w0] of list) {
+      if (seen.has(u0 + ',' + w0)) continue
+      const comp = [], q = [[u0, w0]]; seen.add(u0 + ',' + w0)
+      while (q.length) { const [u, w] = q.pop(); comp.push([u, w]); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const k = u + a + ',' + (w + b); if (left.has(k) && !seen.has(k)) { seen.add(k); q.push([u + a, w + b]) } } }
+      const back = comp.reduce((m, c) => (c[0] + c[1] < m[0] + m[1] ? c : m), comp[0]), [px, py] = project(back[0] + 0.5, back[1] + 0.5, 0)
+      labels.push({ k: v + '-' + u0 + '-' + w0, x: px, y: py - TH / 2 - 6, v: Number(v), n: comp.length })
+    }
+  }
+  return { paths, labels }
+})
+const zoneHover = computed(() => {
+  if (tool.value !== 'zone' || !ptr.value) return ''
+  const [u, v] = rot(ptr.value[0], ptr.value[1], view.value)
+  return poly([[u, v], [u + 1, v], [u + 1, v + 1], [u, v + 1]], 0)
+})
+
 // Gomme continue : on maintient le clic et on passe sur les équipements ou les câbles
 let sweep = null
 function startSweep(e) {
@@ -241,7 +286,7 @@ function endSweep() {
   if (sweep?.n) { history.value.push(sweep.before); if (history.value.length > 60) history.value.shift(); say(`${sweep.n} élément(s) effacé(s).`) }
   sweep = null
 }
-function devDown(d, e) { if (tool.value === 'erase' && e.button === 0) startSweep(e); else startDrag('move', d.id, e) }
+function devDown(d, e) { if (tool.value === 'erase' && e.button === 0) startSweep(e); else if (tool.value === 'zone' && e.button === 0) startPaint(e); else startDrag('move', d.id, e) }
 function wireDown(e) { if (tool.value === 'erase' && e.button === 0) { e.stopPropagation(); startSweep(e) } }
 function setTool(t) { tool.value = t; cableFrom.value = null; armed.value = null; ptr.value = null; say('') }
 function key(e, d) {
@@ -260,7 +305,7 @@ function key(e, d) {
 const md = computed(() => byId(state, modalId.value))
 const list = computed(() => (md.value ? checklist(md.value) : null))
 const hasNet = computed(() => !!md.value && (vlanCapable(md.value.type) || md.value.type === 'firewall'))
-const setV = (v) => act((s) => setVlan(s, modalId.value, v))
+const setV = (v) => act((s) => (paintCell(s, md.value.x, md.value.y, v) ? { ok: true } : { ok: false, msg: 'Ce VLAN est déjà celui de cette case.' }))
 const setPolicy = (p) => act(() => { md.value.policy = p })
 const mAvail = computed(() => (md.value ? Object.keys(MODULES).filter((m) => compatible(m, md.value.type)) : []))
 const mLinks = computed(() => (md.value ? linksOf(state, md.value.id).map((l) => byId(state, l.a === md.value.id ? l.b : l.a)) : []))
@@ -296,6 +341,7 @@ function recenter() {
 const pans = new Map(); let pan = null, panRaf = 0
 function bgDown(e) {
   if (e.target.closest('.dev') || (tool.value === 'erase' && e.target.closest('.wires'))) return
+  if (tool.value === 'zone' && e.button === 0 && !e.shiftKey && pans.size === 0) { startPaint(e); return }
   e.currentTarget.setPointerCapture?.(e.pointerId)
   pans.set(e.pointerId, [e.clientX, e.clientY])
   pan = { x: cam.x, y: cam.y, sx: e.clientX, sy: e.clientY, d: 0, z: cam.z, moved: false, px: e.clientX, py: e.clientY }
@@ -307,7 +353,7 @@ function panFrame() {
   cam.x = pan.x - (pan.px - pan.sx) / cam.z; cam.y = pan.y - (pan.py - pan.sy) / cam.z
 }
 function bgMove(e) {
-  if (tool.value === 'cable' && cableFrom.value) { const c = toCell(e.clientX, e.clientY); if (!same(c, ptr.value)) ptr.value = c }
+  if ((tool.value === 'cable' && cableFrom.value) || tool.value === 'zone') { const c = toCell(e.clientX, e.clientY); if (!same(c, ptr.value)) ptr.value = c }
   if (!pans.has(e.pointerId)) return
   pans.set(e.pointerId, [e.clientX, e.clientY])
   if (pans.size === 2 && pan.d) {
@@ -330,7 +376,7 @@ onMounted(() => {
   const r = world.value.getBoundingClientRect(); size.w = r.width || 1000; size.h = r.height || 600
   recenter()
 })
-onBeforeUnmount(() => { token++; stop(); endSweep(); ro?.disconnect(); cancelAnimationFrame(raf); cancelAnimationFrame(panRaf) })
+onBeforeUnmount(() => { token++; stop(); endSweep(); endPaint(); ro?.disconnect(); cancelAnimationFrame(raf); cancelAnimationFrame(panRaf) })
 
 // ---------- test de la simulation (bouton rouge) ----------
 const rep_ = ref(null)
@@ -346,7 +392,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 const flagOf = (d) => (rep_.value && flagsOn.value && !stale.value ? rep_.value.flags[d.id] : undefined)
 const verdict = computed(() => { const sc = rep_.value?.score ?? 0; return sc >= 90 ? 'Très solide' : sc >= 70 ? 'Correct, des progrès possibles' : sc >= 40 ? 'Fragile' : 'Critique' })
 const counts = computed(() => { const r = rep_.value?.results ?? []; return { bad: r.filter((x) => x.status === 'bad').length, warn: r.filter((x) => x.status === 'warn').length, ok: r.filter((x) => x.status === 'ok').length } })
-watch(() => [state.devices, state.links], () => { if (!rep_.value) return; if (running.value) stopRun(); stale.value = true }, { deep: true })
+watch(() => [state.devices, state.links, state.zones], () => { if (!rep_.value) return; if (running.value) stopRun(); stale.value = true }, { deep: true })
 
 function nodePoly(path, kind) {
   const pts = []
@@ -400,6 +446,8 @@ async function runSim() {
   running.value = false; flagsOn.value = true
   const n = state.devices.length
   if (out.results.filter((r) => r.status === 'bad').length >= 3) unlock('chasseur')
+  if (out.events.honeypot) unlock('piegeur')
+  if (out.events.siem) unlock('sentinelle')
   if (!fromPreset) { if (out.score >= 90 && n >= 8) unlock('forteresse'); if (out.score >= 100 && n >= 10) unlock('sansfaille') }
 }
 function stopRun() { token++; running.value = false; shown.value = rep_.value?.results.length ?? 0; flagsOn.value = true; pkEl.value?.setAttribute('visibility', 'hidden') }
@@ -428,7 +476,7 @@ function loadPreset(p) {
 }
 
 // ---------- divers ----------
-function clear() { if (state.devices.length && confirm('Tout effacer ?')) { act((s) => { s.devices = []; s.links = [] }); selected.value = null; say('Plan vidé.') } }
+function clear() { if (state.devices.length && confirm('Tout effacer ?')) { act((s) => { s.devices = []; s.links = []; s.zones = {} }); selected.value = null; say('Plan vidé.') } }
 function exportJson() {
   const a = document.createElement('a')
   a.href = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }))
@@ -442,12 +490,15 @@ async function importJson(e) {
   history.value.push(JSON.stringify(state)); replace(s); selected.value = null; say('Plan importé.'); recenter()
 }
 const groups = [
-  ['Accès et filtrage', ['internet', 'attacker', 'router', 'firewall', 'vpn', 'wifi', 'switch']],
-  ['Machines', ['pc', 'laptop', 'server', 'db', 'backup', 'iot']],
+  ['Accès et filtrage', ['internet', 'attacker', 'router', 'firewall', 'vpn', 'cdn', 'wifi', 'switch']],
+  ['Postes et objets', ['pc', 'laptop', 'iot']],
+  ['Serveurs', ['server', 'mail', 'db', 'ad', 'backup']],
+  ['Supervision et leurres', ['siem', 'honeypot']],
 ]
+const brushes = Object.entries(VLANS).filter(([id]) => id !== '1')
 const stats = computed(() => `${state.devices.length} équipement(s) · ${state.links.length} câble(s) · double-clic sur un équipement pour ouvrir sa fiche`)
-const ghostIcon = computed(() => (drag.kind === 'vlan' ? 'switch' : drag.kind === 'module' ? MODULES[drag.id]?.icon : TYPES[drag.kind === 'move' ? byId(state, drag.id)?.type : drag.id]?.icon))
-const ghostColor = computed(() => (drag.kind === 'vlan' ? VLANS[drag.id]?.color : drag.kind === 'module' ? '#2f7d6d' : TYPES[drag.kind === 'move' ? byId(state, drag.id)?.type : drag.id]?.color))
+const ghostIcon = computed(() => (drag.kind === 'module' ? MODULES[drag.id]?.icon : TYPES[drag.kind === 'move' ? byId(state, drag.id)?.type : drag.id]?.icon))
+const ghostColor = computed(() => (drag.kind === 'module' ? '#2f7d6d' : TYPES[drag.kind === 'move' ? byId(state, drag.id)?.type : drag.id]?.color))
 </script>
 
 <template>
@@ -456,7 +507,7 @@ const ghostColor = computed(() => (drag.kind === 'vlan' ? VLANS[drag.id]?.color 
     <div class="bar" role="toolbar" aria-label="Outils du bac à sable">
       <button class="tb" @click="emit('exit')">← Outils</button>
       <span class="sep" aria-hidden="true"></span>
-      <button v-for="[id, label, icon] in [['select', 'Sélection', 'cursor'], ['cable', 'Câble', 'cable'], ['erase', 'Gomme', 'eraser']]" :key="id" class="tb" :class="[{ on: tool === id }, id]" :aria-pressed="tool === id" @click="setTool(id)">
+      <button v-for="[id, label, icon] in [['select', 'Sélection', 'cursor'], ['cable', 'Câble', 'cable'], ['zone', 'Zone', 'paint'], ['erase', 'Gomme', 'eraser']]" :key="id" class="tb" :class="[{ on: tool === id }, id]" :aria-pressed="tool === id" @click="setTool(id)">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS[icon]" /></svg>{{ label }}
       </button>
       <span class="sep" aria-hidden="true"></span>
@@ -488,6 +539,10 @@ const ghostColor = computed(() => (drag.kind === 'vlan' ? VLANS[drag.id]?.color 
         </defs>
         <rect :x="viewBox[0]" :y="viewBox[1]" :width="viewBox[2]" :height="viewBox[3]" class="ground" />
         <rect :x="viewBox[0]" :y="viewBox[1]" :width="viewBox[2]" :height="viewBox[3]" fill="url(#sb-grid)" />
+        <g class="zones">
+          <path v-for="z in zoneLayer.paths" :key="z.v" :d="z.d" :fill="VLANS[z.v].color" :stroke="VLANS[z.v].color" class="zone" />
+        </g>
+        <polygon v-if="zoneHover" :points="zoneHover" class="hov" :style="{ fill: brush ? VLANS[brush].color : 'transparent', stroke: brush ? VLANS[brush].color : '#c83232' }" />
         <polygon v-if="hoverPts" :points="hoverPts" class="hov" :class="hoverOk ? 'ok' : 'ko'" />
         <g class="wires">
           <g v-for="w in wires" :key="w.k" :class="{ hot: w.hot }" :data-wire="w.k" @pointerdown="wireDown">
@@ -499,7 +554,6 @@ const ghostColor = computed(() => (drag.kind === 'vlan' ? VLANS[drag.id]?.color 
         </g>
         <g v-for="{ d, u, v } in sorted" :key="d.id" class="dev" :class="[{ sel: selected === d.id }, tgt(d)]" tabindex="0" role="button"
           :aria-label="cap(d)" :aria-pressed="selected === d.id" @pointerdown.prevent.stop="devDown(d, $event)" @keydown="key($event, d)" :data-dev="d.id">
-          <polygon v-if="d.vlan" :points="tile(u, v)" :fill="VLANS[d.vlan].color" class="vtile" />
           <template v-for="b in [block(u, v, TYPES[d.type].h)]" :key="d.id">
             <polygon :points="b.left" :fill="TYPES[d.type].color" /><polygon :points="b.left" fill="#000" opacity=".28" />
             <polygon :points="b.right" :fill="TYPES[d.type].color" /><polygon :points="b.right" fill="#000" opacity=".5" />
@@ -507,10 +561,13 @@ const ghostColor = computed(() => (drag.kind === 'vlan' ? VLANS[drag.id]?.color 
           </template>
           <path :d="ICONS[TYPES[d.type].icon]" :transform="`translate(${center(d, TYPES[d.type].h)[0] - 10},${center(d, TYPES[d.type].h)[1] - 10}) scale(.85)`" class="ic" />
           <text :x="center(d)[0]" :y="labelY(d)" class="lbl" text-anchor="middle">{{ d.name }}</text>
-          <g v-if="d.vlan" class="vtag"><circle :cx="center(d)[0] - vlabel(d).length * 3.3 - 6" :cy="labelY(d) + 9" r="4.5" :fill="VLANS[d.vlan].color" /><text :x="center(d)[0] + 2" :y="labelY(d) + 13" text-anchor="middle" class="lbl s">{{ vlabel(d) }}</text></g>
+          <g v-if="vl(d)" class="vtag"><circle :cx="center(d)[0] - vlabel(d).length * 3.3 - 6" :cy="labelY(d) + 9" r="4.5" :fill="VLANS[vl(d)].color" /><text :x="center(d)[0] + 2" :y="labelY(d) + 13" text-anchor="middle" class="lbl s">{{ vlabel(d) }}</text></g>
           <g v-if="tool === 'cable'" class="ports">
-            <circle v-for="(used, i) in portDots(d)" :key="i" :cx="center(d)[0] + (i - (portDots(d).length - 1) / 2) * 11" :cy="labelY(d) + (d.vlan ? 24 : 11)" r="4" :class="{ used }" />
+            <circle v-for="(used, i) in portDots(d)" :key="i" :cx="center(d)[0] + (i - (portDots(d).length - 1) / 2) * 11" :cy="labelY(d) + (vl(d) ? 24 : 11)" r="4" :class="{ used }" />
           </g>
+        </g>
+        <g class="zlabels">
+          <text v-for="l in zoneLayer.labels" :key="l.k" :x="l.x" :y="l.y" text-anchor="middle" class="zlbl">{{ VLANS[l.v].name }} · VLAN {{ l.v }}</text>
         </g>
         <g class="bubs">
           <template v-for="{ d } in sorted" :key="d.id">
@@ -557,11 +614,15 @@ const ghostColor = computed(() => (drag.kind === 'vlan' ? VLANS[drag.id]?.color 
             </div>
           </section>
           <section>
-            <h2>VLAN <small>à glisser sur une machine</small></h2>
+            <h2>Zones au sol <small>choisis un pinceau, puis peins</small></h2>
             <div class="items">
-              <button v-for="(v, id) in VLANS" :key="id" class="item vl" :class="{ armed: armed === 'vlan:' + id }" :aria-pressed="armed === 'vlan:' + id" :title="`${v.name} : ${v.desc}`" @pointerdown.prevent="startDrag('vlan', id, $event)" @keydown.enter.prevent="armed = armed === 'vlan:' + id ? null : 'vlan:' + id" @keydown.space.prevent="armed = armed === 'vlan:' + id ? null : 'vlan:' + id">
+              <button v-for="[id, v] in brushes" :key="id" class="item vl" :class="{ armed: tool === 'zone' && brush === Number(id) }" :aria-pressed="tool === 'zone' && brush === Number(id)" :title="`${v.name} : ${v.desc}`" @click="selectBrush(Number(id))">
                 <span class="chip" :style="{ background: v.color }"><b>{{ id }}</b></span>
                 <span>{{ v.short }}</span>
+              </button>
+              <button class="item vl" :class="{ armed: tool === 'zone' && brush === 0 }" :aria-pressed="tool === 'zone' && brush === 0" title="Efface la couleur du sol" @click="selectBrush(0)">
+                <span class="chip"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS.eraser" /></svg></span>
+                <span>Effacer</span>
               </button>
             </div>
           </section>
@@ -631,7 +692,7 @@ const ghostColor = computed(() => (drag.kind === 'vlan' ? VLANS[drag.id]?.color 
             <div class="ring" :style="{ '--p': list.pct }"><strong>{{ list.pct }}%</strong></div>
             <div><strong>Niveau de protection</strong><p>{{ list.done }} mesure(s) sur {{ list.total }} recommandée(s) pour ce type d'équipement.</p></div>
           </div>
-          <label v-if="TYPES[md.type].host" class="sw">
+          <label v-if="patchable(md)" class="sw">
             <input type="checkbox" :checked="md.updated" @change="toggleUpdated" />
             <span><strong>{{ md.updated ? 'Système à jour' : 'Système en retard de correctifs' }}</strong>
               <small>{{ md.updated ? 'Les failles connues sont corrigées.' : 'Des failles connues peuvent être exploitées par un attaquant.' }}</small></span>
@@ -659,13 +720,13 @@ const ghostColor = computed(() => (drag.kind === 'vlan' ? VLANS[drag.id]?.color 
         </div>
 
         <div v-else-if="mtab === 'reseau'" class="dpane" role="tabpanel">
-          <template v-if="md.vlan !== undefined">
-            <p class="dd">Un VLAN sépare le trafic d'un même réseau physique : deux machines de VLAN différents ne se parlent que si un routeur ou un pare-feu l'autorise.</p>
+          <template v-if="vlanCapable(md.type)">
+            <p class="dd">Le VLAN est défini par la zone peinte au sol sous l'équipement : déplace-le dans une autre zone, ou choisis un VLAN ci-dessous (cela peint sa case). Deux VLAN différents ne se parlent que si un routeur ou un pare-feu l'autorise.</p>
             <ul class="mlist">
-              <li v-for="(v, id) in VLANS" :key="id" :class="{ on: md.vlan === Number(id) }">
+              <li v-for="(v, id) in VLANS" :key="id" :class="{ on: vl(md) === Number(id) }">
                 <span class="chip" :style="{ background: v.color }"><b>{{ id }}</b></span>
                 <span class="mt"><strong>{{ v.name }}</strong><small>{{ v.desc }}</small></span>
-                <span v-if="md.vlan === Number(id)" class="cur">Actuel</span>
+                <span v-if="vl(md) === Number(id)" class="cur">Actuel</span>
                 <button v-else class="tb" @click="setV(Number(id))">Choisir</button>
               </li>
             </ul>
@@ -757,7 +818,9 @@ const ghostColor = computed(() => (drag.kind === 'vlan' ? VLANS[drag.id]?.color 
 .chip.m{background:#2f7d6d}.chip.big{width:48px;height:48px;border-radius:12px}
 .chip svg{width:18px;height:18px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.chip.big svg{width:28px;height:28px}
 .status{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);max-width:calc(100% - 24px);margin:0;padding:5px 12px;border-radius:999px;background:var(--card);border:1px solid var(--line);font:600 12px var(--font);text-align:center;pointer-events:none}
-.vtile{opacity:.5;stroke:#000;stroke-opacity:.15;pointer-events:none}
+.zone{fill-opacity:.38;stroke-opacity:.55;stroke-width:1;stroke-linejoin:round;pointer-events:none}
+.zlabels{pointer-events:none}.zlbl{font:700 12px var(--font);fill:var(--fg);paint-order:stroke;stroke:var(--bg);stroke-width:4px;letter-spacing:.02em}
+.mode.zon{background:#455a8c}
 .lbl.s{font-size:12px;font-weight:600}
 .flag circle{fill:#fff;stroke:#c0392b;stroke-width:2.5}.flag path{fill:none;stroke:#c0392b;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .flag.warn circle{stroke:#e0a100}.flag.warn path{stroke:#b47d00}
