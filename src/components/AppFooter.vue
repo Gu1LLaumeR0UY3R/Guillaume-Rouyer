@@ -10,8 +10,8 @@ const openSucces = () => window.dispatchEvent(new CustomEvent('open-succes'))
 <template>
   <footer class="site-footer">
     <div class="container">
-      <aside class="contact-box" aria-label="Me contacter">
-        <p class="title">Me contacter</p>
+      <aside class="contact-box" :aria-label="t('footer.contact')">
+        <p class="title">{{ t('footer.contact') }}</p>
         <ul>
           <li v-for="l in links" :key="l.label">
             <a :href="l.href" :target="l.external ? '_blank' : null" :rel="l.external ? 'noopener' : null" @click="l.cv ? (($event.preventDefault(), openCv())) : track.click(l.kind)">{{ l.label }}</a>
@@ -20,15 +20,15 @@ const openSucces = () => window.dispatchEvent(new CustomEvent('open-succes'))
       </aside>
       <div class="bottom">
         <p>{{ settings.footerText }}</p>
-        <nav aria-label="Le site">
-          <RouterLink to="/maintenant">Maintenant</RouterLink>
-          <RouterLink to="/outils">Mes outils</RouterLink>
-          <RouterLink to="/changelog">Changelog</RouterLink>
-          <button type="button" class="lk" @click="openSucces">Mes succès</button>
+        <nav :aria-label="t('footer.site')">
+          <RouterLink to="/maintenant">{{ t('footer.now') }}</RouterLink>
+          <RouterLink to="/outils">{{ t('footer.tools') }}</RouterLink>
+          <RouterLink to="/changelog">{{ t('footer.changelog') }}</RouterLink>
+          <button type="button" class="lk" @click="openSucces">{{ t('footer.succes') }}</button>
         </nav>
-        <nav aria-label="Informations légales">
-          <RouterLink to="/mentions-legales">Mentions légales</RouterLink>
-          <RouterLink to="/confidentialite">Confidentialité</RouterLink>
+        <nav :aria-label="t('footer.info')">
+          <RouterLink to="/mentions-legales">{{ t('footer.legal') }}</RouterLink>
+          <RouterLink to="/confidentialite">{{ t('footer.privacy') }}</RouterLink>
           <button type="button" class="lk" @click="reopenBanner">{{ t('cookie.manage') }}</button>
         </nav>
       </div>

@@ -22,8 +22,8 @@ export const DEFAULTS = {
   announceStart: null, // date de début en ms (null = tout de suite)
   announceEnd: null, // date de fin en ms (null = sans fin)
   // Disponibilités pour échanger (calendrier de la page Contact) : plages hebdomadaires, heure de Paris
-  availOn: false,
-  availDays: [], // [{ dow: 0-6 (0 = dimanche), start: 'HH:MM', end: 'HH:MM' }]
+  availOn: true, // actif par défaut avec des plages d'exemple : à ajuster dans l'admin (Réglages)
+  availDays: [1, 2, 3, 4, 5].map((dow) => ({ dow, start: '18:00', end: '20:00' })), // [{ dow: 0-6 (0 = dimanche), start: 'HH:MM', end: 'HH:MM' }]
   availDuration: 30, // durée d'un créneau, en minutes
   availNote: '',
 }

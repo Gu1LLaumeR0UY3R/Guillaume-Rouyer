@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue'
+import { t } from '../i18n/index.js'
 import { bannerBackground, projects, projectLink, statusLabel } from '../content/projects.js'
 
 const featured = computed(() => projects.value.filter((p) => p.featured))
@@ -8,8 +9,8 @@ const featured = computed(() => projects.value.filter((p) => p.featured))
 <template>
   <section class="featured" v-reveal>
     <div class="container">
-      <h2>Projets phares</h2>
-      <p class="intro">Les projets dont je suis le plus fier, avec leur histoire et leurs choix techniques.</p>
+      <h2>{{ t('home.featured') }}</h2>
+      <p class="intro">{{ t('home.featuredIntro') }}</p>
       <div class="grid">
         <RouterLink v-for="(p, i) in featured" :key="p.slug" class="card" :class="{ big: i === 0 }" :to="projectLink(p)">
           <div class="banner" :style="{ background: bannerBackground(p) }">
@@ -19,11 +20,11 @@ const featured = computed(() => projects.value.filter((p) => p.featured))
           <div class="content">
             <p>{{ p.desc }}</p>
             <ul class="stack"><li v-for="s in p.stack.slice(0, 4)" :key="s">{{ s }}</li></ul>
-            <span class="more">Découvrir le projet →</span>
+            <span class="more">{{ t('home.discover') }}</span>
           </div>
         </RouterLink>
       </div>
-      <p class="all"><RouterLink class="btn btn-ghost" to="/projets">Voir tous les projets</RouterLink></p>
+      <p class="all"><RouterLink class="btn btn-ghost" to="/projets">{{ t('home.allProjects') }}</RouterLink></p>
     </div>
   </section>
 </template>

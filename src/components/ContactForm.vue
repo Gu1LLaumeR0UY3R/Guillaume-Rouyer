@@ -135,36 +135,39 @@ async function submit() {
 </template>
 
 <style scoped>
-.cf{max-width:640px;margin:48px auto 0;text-align:left}
-form,.done{display:grid;gap:16px;padding:28px;border:1px solid rgba(184,216,194,.35);border-radius:var(--radius);background:rgba(255,255,255,.06)}
+.cf{width:100%;text-align:left}
+form,.done{display:grid;gap:18px;padding:clamp(20px,3vw,32px);border:2px solid var(--fg);border-radius:20px;background:var(--card);box-shadow:8px 8px 0 var(--green)}
 .done{text-align:center;justify-items:center}
-h2{margin:0;font:600 22px var(--serif);color:#f3fbf5}
+h2{margin:0;font:700 24px var(--serif);color:var(--fg)}
 .cf p{margin:0}
-label{display:grid;gap:6px;color:#f3fbf5;font-weight:600}
+label{display:grid;gap:6px;color:var(--fg);font-weight:600}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:16px}
-input,textarea{width:100%;min-width:0;box-sizing:border-box;padding:12px 14px;border:1px solid rgba(184,216,194,.5);border-radius:12px;background:#f3fbf5;color:#0b1f14;font:inherit;font-weight:400}
+input,textarea{width:100%;min-width:0;box-sizing:border-box;padding:12px 14px;border:2px solid var(--line);border-radius:12px;background:var(--bg);color:var(--fg);font:inherit;font-weight:400}
 input{min-height:46px}
 textarea{resize:vertical;min-height:140px}
-input:focus,textarea:focus{outline:3px solid #39ff88;outline-offset:1px}
+input:focus,textarea:focus{outline:3px solid var(--neon);outline-offset:1px;border-color:var(--fg)}
 .motifs{margin:0;padding:0;border:0;display:grid;gap:8px;min-width:0}
-.motifs legend{padding:0;margin-bottom:8px;color:#f3fbf5;font-weight:600}
+.motifs legend{padding:0;margin-bottom:8px;color:var(--fg);font-weight:600}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
-.chip{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:1px solid rgba(184,216,194,.5);border-radius:999px;color:#f3fbf5;font-weight:600;cursor:pointer;position:relative}
+.chip{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:2px solid var(--line);border-radius:999px;color:var(--fg);font-weight:600;cursor:pointer;position:relative}
+.chip:hover{border-color:var(--fg)}
 .chip input{position:absolute;opacity:0;inset:0;min-height:0;cursor:pointer}
-.chip.on{background:#39ff88;border-color:#39ff88;color:#052e16}
-.chip:focus-within{outline:3px solid #39ff88;outline-offset:2px}
-.fe{color:#ffb4a9;font-weight:600;font-size:14px}
-.fo{color:#8ff0b4;font-weight:500;font-size:14px}
+.chip.on{background:var(--green);border-color:var(--green);color:var(--on-green,#fff)}
+.chip:focus-within{outline:3px solid var(--neon);outline-offset:2px}
+.fe{color:#b42318;font-weight:600;font-size:14px}
+:root[data-theme=dark] .fe{color:#ffb4a9}
+.fo{color:var(--green);font-weight:600;font-size:14px}
 .meta{display:flex;justify-content:space-between;gap:12px;font-size:14px}
-.count{color:#b8d8c2;font-weight:400}.count.warn{color:#ffd37a}
-input[aria-invalid=true],textarea[aria-invalid=true]{border-color:#ff8a7a;outline:2px solid #ff8a7a}
-.slotline{color:#f3fbf5}.slotline span{color:#b8d8c2;font-size:14px}
+.count{color:var(--muted);font-weight:400}.count.warn{color:#b45309}
+input[aria-invalid=true],textarea[aria-invalid=true]{border-color:#d92d20;outline:2px solid #d92d20}
+.slotline{color:var(--fg)}.slotline span{color:var(--muted);font-size:14px}
 .trap{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
-.err{color:#ffb4a9;font-weight:600}
+.err{color:#b42318;font-weight:600}
+:root[data-theme=dark] .err{color:#ffb4a9}
 .foot{display:flex;flex-wrap:wrap;gap:14px 20px;align-items:center}
-.note{color:#b8d8c2;font-size:14px}
-.note a{color:#39ff88}
-.light{background:#39ff88;border-color:#39ff88;color:#052e16}
+.note{color:var(--muted);font-size:14px}
+.note a{color:var(--green)}
+.light{border:2px solid var(--fg);background:var(--green);color:var(--on-green,#fff)}
 .light:disabled{opacity:.7;cursor:progress}
-.outline{background:transparent;border-color:#b8d8c2;color:#f3fbf5}
+.outline{background:transparent;border-color:var(--fg);color:var(--fg)}
 </style>

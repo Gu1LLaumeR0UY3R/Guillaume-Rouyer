@@ -1,41 +1,42 @@
 <script setup>
+import { t } from '../i18n/index.js'
 // Accès direct à toutes les pages depuis l'accueil, sans passer par la barre de navigation.
 const MAIN = [
-  { to: '/projets', title: 'Projets', desc: 'Web, API, 3D, mobile, IA et self-hosting, avec les technologies de chacun.', icon: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
+  { to: '/projets', k: 'projects', icon: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
     links: [{ to: '/projets/bataille-navale', label: 'Bataille Navale' }, { to: '/projets/goodnight', label: 'Goodnight' }] },
-  { to: '/cybersecurite', title: 'Cybersécurité', desc: 'Outils interactifs et mini-labs pour comprendre les attaques et les défenses.', icon: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',
-    links: [{ to: '/cybersecurite?outil=sandbox', label: 'Bac à sable réseau' }] },
-  { to: '/veille', title: 'Veille', desc: 'Articles et sujets suivis sur le développement, la cybersécurité et l’IA.', icon: 'M4 5h13a3 3 0 0 1 3 3v11H7a3 3 0 0 1-3-3zM8 9h8M8 13h8' },
-  { to: '/a-propos', title: 'À propos', desc: 'Mon parcours, ma formation en alternance et ma façon de travailler.', icon: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0' },
-  { to: '/contact', title: 'Contact', desc: 'Un projet, une mission ou une question : écris-moi.', icon: 'M3 6h18v12H3zM3 7l9 7 9-7' },
+  { to: '/cybersecurite', k: 'cyber', icon: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',
+    links: [{ to: '/cybersecurite?outil=sandbox', key: 'explore.sandbox' }] },
+  { to: '/veille', k: 'veille', icon: 'M4 5h13a3 3 0 0 1 3 3v11H7a3 3 0 0 1-3-3zM8 9h8M8 13h8' },
+  { to: '/a-propos', k: 'about', icon: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0' },
+  { to: '/contact', k: 'contact', icon: 'M3 6h18v12H3zM3 7l9 7 9-7' },
 ]
 const MORE = [
-  { to: '/maintenant', label: 'Maintenant', desc: 'Ce que je fais en ce moment' },
-  { to: '/outils', label: 'Mes outils', desc: 'Langages et outils du quotidien' },
-  { to: '/changelog', label: 'Changelog', desc: 'Les évolutions du site' },
+  { to: '/maintenant', k: 'footer.now', d: 'explore.nowDesc' },
+  { to: '/outils', k: 'footer.tools', d: 'explore.toolsDesc' },
+  { to: '/changelog', k: 'footer.changelog', d: 'explore.changelogDesc' },
 ]
 </script>
 
 <template>
   <section class="explore" v-reveal aria-labelledby="explore-title">
     <div class="container">
-      <h2 id="explore-title">Explorer le site</h2>
-      <p class="intro">Toutes les pages sont accessibles d’ici, en un clic.</p>
+      <h2 id="explore-title">{{ t('explore.title') }}</h2>
+      <p class="intro">{{ t('explore.intro') }}</p>
       <ul class="grid">
         <li v-for="c in MAIN" :key="c.to" class="card">
           <RouterLink class="main" :to="c.to">
             <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="c.icon" /></svg>
-            <h3>{{ c.title }}</h3>
-            <p>{{ c.desc }}</p>
-            <span class="go" aria-hidden="true">Ouvrir →</span>
+            <h3>{{ t(`explore.${c.k}`) }}</h3>
+            <p>{{ t(`explore.${c.k}Desc`) }}</p>
+            <span class="go" aria-hidden="true">{{ t('explore.open') }}</span>
           </RouterLink>
           <div v-if="c.links" class="deep">
-            <RouterLink v-for="l in c.links" :key="l.to" :to="l.to">{{ l.label }}</RouterLink>
+            <RouterLink v-for="l in c.links" :key="l.to" :to="l.to">{{ t(l.key) }}</RouterLink>
           </div>
         </li>
       </ul>
       <ul class="more">
-        <li v-for="m in MORE" :key="m.to"><RouterLink :to="m.to"><b>{{ m.label }}</b><span>{{ m.desc }}</span></RouterLink></li>
+        <li v-for="m in MORE" :key="m.to"><RouterLink :to="m.to"><b>{{ t(m.k) }}</b><span>{{ t(m.d) }}</span></RouterLink></li>
       </ul>
     </div>
   </section>

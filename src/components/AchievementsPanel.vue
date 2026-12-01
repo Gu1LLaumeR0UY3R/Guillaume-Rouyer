@@ -3,6 +3,7 @@
 // Écoute aussi les événements qui débloquent des succès.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { setupSecrets } from '../lib/secrets.js'
 import { CATS, RARITY, TOTAL, count, items, loadCustom, onPage, reset, unlock, unlocked } from '../lib/achievements.js'
 import AchEmblem from './AchEmblem.vue'
 import AchMedal from './AchMedal.vue'
@@ -19,6 +20,7 @@ const detail = computed(() => items.value.find((a) => a.id === sel.value))
 const show = () => { if (!dlg.value?.open) { sel.value = null; dlg.value?.showModal() } }
 watch(() => route.fullPath, () => onPage(route), { immediate: true })
 loadCustom()
+setupSecrets()
 
 const KONAMI = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a']
 let pos = 0

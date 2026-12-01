@@ -28,12 +28,31 @@ export const BASE = [
   { id: 'chasseur', emblem: 'search', rarity: 3, cat: 'Cybersécurité', title: 'Chasseur de failles', desc: 'Révéler au moins 3 failles en un seul test.' },
   { id: 'forteresse', emblem: 'castle', rarity: 3, cat: 'Cybersécurité', title: 'Forteresse', desc: 'Obtenir 90/100 ou plus sur un réseau d\'au moins 8 équipements.' },
   { id: 'sansfaille', emblem: 'star', rarity: 4, cat: 'Cybersécurité', title: 'Sans faille', desc: 'Obtenir 100/100 sur un réseau d\'au moins 10 équipements.' },
+  // Succès cachés : nom et description restent masqués jusqu'au déblocage (hint = petit indice)
+  { id: 'theiere', emblem: 'cup', rarity: 3, cat: 'Secrets', title: 'Je suis une théière', desc: 'Découvrir l\'erreur 418, « I\'m a teapot ».', hidden: true, hint: 'Certains serveurs refusent de faire du café.' },
+  { id: 'the', emblem: 'cup', rarity: 3, cat: 'Secrets', title: 'Service du thé', desc: 'Remplir la tasse de la théière sans renverser une goutte.', hidden: true, hint: 'Un peu de patience, et de la précision.' },
+  { id: 'debordement', emblem: 'cup', rarity: 2, cat: 'Secrets', title: 'Ça déborde !', desc: 'Verser du thé jusqu\'à ce que la tasse déborde.', hidden: true, hint: 'Et si on n\'arrêtait pas de verser ?' },
+  { id: 'inspecteur', emblem: 'terminal', rarity: 3, cat: 'Secrets', title: 'Inspecteur des travaux finis', desc: 'Trouver le message laissé dans la console du navigateur.', hidden: true, hint: 'Les développeurs regardent sous le capot (F12).' },
+  { id: 'voyageur', emblem: 'compass', rarity: 3, cat: 'Secrets', title: 'Voyageur du temps', desc: 'Changer l\'heure du décor avec « ?heure= » dans l\'adresse.', hidden: true, hint: 'Le ciel obéit à l\'adresse, pas à l\'horloge.' },
+  { id: 'afk', emblem: 'eye', rarity: 2, cat: 'Secrets', title: 'Parti prendre un café', desc: 'Rester inactif 2 minutes sur le site.', hidden: true, hint: 'Parfois, ne rien faire suffit.' },
+  { id: 'matinal', emblem: 'sprout', rarity: 2, cat: 'Secrets', title: 'Lève-tôt', desc: 'Visiter le site entre 5 h et 7 h du matin.', hidden: true, hint: 'Le soleil n\'est pas encore levé.' },
+  { id: 'signature', emblem: 'star', rarity: 3, cat: 'Secrets', title: 'Fan du logo', desc: 'Cliquer 7 fois de suite sur mon nom dans l\'en-tête.', hidden: true, hint: 'Un nom qu\'on ne se lasse pas de cliquer.' },
+  { id: 'noel', emblem: 'star', rarity: 3, cat: 'Fêtes', title: 'Joyeux Noël', desc: 'Visiter le site les 24 ou 25 décembre.', hidden: true, hint: 'Un jour d\'hiver, sous le sapin.' },
+  { id: 'nouvelan', emblem: 'star', rarity: 3, cat: 'Fêtes', title: 'Bonne année', desc: 'Visiter le site le 31 décembre ou le 1er janvier.', hidden: true, hint: 'Au passage d\'une année à l\'autre.' },
+  { id: 'halloween', emblem: 'eye', rarity: 3, cat: 'Fêtes', title: 'Une farce ou des bonbons', desc: 'Visiter le site le 31 octobre.', hidden: true, hint: 'La nuit où les citrouilles sourient.' },
+  { id: 'valentin', emblem: 'mail', rarity: 3, cat: 'Fêtes', title: 'Un mot doux', desc: 'Visiter le site le 14 février.', hidden: true, hint: 'Un jour de cœurs et de lettres.' },
+  { id: 'quatorze', emblem: 'castle', rarity: 3, cat: 'Fêtes', title: 'Feu d\'artifice', desc: 'Visiter le site le 14 juillet.', hidden: true, hint: 'Un jour de fête nationale.' },
+  { id: 'poisson', emblem: 'search', rarity: 3, cat: 'Fêtes', title: 'Poisson d\'avril', desc: 'Visiter le site le 1er avril.', hidden: true, hint: 'On ne peut pas se fier à tout ce jour-là.' },
+  { id: 'polyglotte', emblem: 'compass', rarity: 1, cat: 'Découverte', title: 'Polyglotte', desc: 'Passer le site en anglais.' },
+  { id: 'liseur', emblem: 'person', rarity: 2, cat: 'Découverte', title: 'À voix haute', desc: 'Utiliser le lecteur vocal.' },
 ]
-export const CATS = ['Exploration', 'Collection', 'Découverte', 'Maîtrise', 'Cybersécurité']
+export const CATS = ['Exploration', 'Collection', 'Découverte', 'Maîtrise', 'Cybersécurité', 'Secrets', 'Fêtes']
 export const RARITY = { 1: 'Commun', 2: 'Inhabituel', 3: 'Rare', 4: 'Épique' }
 // Textes modifiables depuis l'admin (bloc « succes ») : remplacent le nom, la description et l'icône d'origine.
 const custom = ref({})
-export const items = computed(() => BASE.map((a) => ({ ...a, ...(custom.value[a.id] ?? {}) })))
+const merged = computed(() => BASE.map((a) => ({ ...a, ...(custom.value[a.id] ?? {}) })))
+// Un succès caché non débloqué affiche « ??? » et un simple indice
+export const items = computed(() => merged.value.map((a) => (a.hidden && !unlocked.value[a.id] ? { ...a, title: '???', desc: a.hint ?? 'Succès caché : à toi de le trouver.' } : a)))
 export const TOTAL = BASE.length
 export async function loadCustom() {
   const d = await loadBlock('succes')
@@ -54,8 +73,9 @@ function next() {
   }, 5200)
 }
 export function unlock(id) {
-  const a = items.value.find((x) => x.id === id)
-  if (!a || unlocked.value[id]) return
+  if (unlocked.value[id]) return
+  const a = merged.value.find((x) => x.id === id)
+  if (!a) return
   unlocked.value = { ...unlocked.value, [id]: Date.now() }
   try { localStorage.setItem(KEY, JSON.stringify(unlocked.value)) } catch { /* stockage indisponible */ }
   toasts.value = [...toasts.value, { key: id + Date.now(), ...a }]
@@ -74,6 +94,15 @@ export function onPage(route) {
   if (seen.size >= 5) unlock('explorateur')
   if (route.name === 'veille-article') unlock('lecteur')
   if (route.name === 'contact') unlock('contact')
-  const h = new Date().getHours()
+  const d = new Date(), h = d.getHours(), m = d.getMonth() + 1, j = d.getDate()
   if (h < 5) unlock('veilleur')
+  else if (h < 7) unlock('matinal')
+  if (new URLSearchParams(location.search).has('heure')) unlock('voyageur')
+  // Fêtes : jour réel du visiteur
+  if (m === 12 && (j === 24 || j === 25)) unlock('noel')
+  if ((m === 12 && j === 31) || (m === 1 && j === 1)) unlock('nouvelan')
+  if (m === 10 && j === 31) unlock('halloween')
+  if (m === 2 && j === 14) unlock('valentin')
+  if (m === 7 && j === 14) unlock('quatorze')
+  if (m === 4 && j === 1) unlock('poisson')
 }

@@ -1,9 +1,19 @@
 // Traduction légère FR / EN. La langue vient du navigateur (français, sinon anglais) et n'est jamais mémorisée.
 import { ref, watchEffect } from 'vue'
+import { SITE } from './site.js'
+import { unlock } from '../lib/achievements.js'
 
-export const lang = ref(typeof navigator !== 'undefined' && /^fr/i.test(navigator.language || '') ? 'fr' : 'en')
+// Langue : le choix du visiteur (mémorisé dans son navigateur), sinon celle du navigateur (français, sinon anglais).
+const saved = (() => { try { const v = localStorage.getItem('lang'); return v === 'fr' || v === 'en' ? v : null } catch { return null } })()
+export const lang = ref(saved ?? (typeof navigator !== 'undefined' && /^fr/i.test(navigator.language || '') ? 'fr' : 'en'))
 
 watchEffect(() => { document.documentElement.lang = lang.value })
+// Mémorise seulement un choix explicite (bouton de langue), pas la langue détectée
+export function setLang(l) {
+  lang.value = l
+  try { localStorage.setItem('lang', l) } catch { /* stockage indisponible */ }
+  if (l === 'en') unlock('polyglotte')
+}
 
 export const MESSAGES = {
   fr: {
@@ -61,6 +71,9 @@ export const MESSAGES = {
     'veille.toc': 'Contents', 'veille.search': 'Search articles', 'veille.searchHint': 'Title, summary or topic', 'veille.sort': 'Sort by', 'veille.sortRecent': 'Newest', 'veille.sortOld': 'Oldest', 'veille.sortShort': 'Shortest read', 'veille.sortAz': 'Title (A to Z)', 'veille.noMatch': 'No article matches your search.', 'veille.clear': 'Clear search', 'veille.progress': 'Reading progress', 'veille.top': 'Back to top', 'veille.related': 'Keep reading', 'veille.notFoundTitle': 'Article not found', 'veille.notFound': 'This article does not exist or is no longer online.',
   },
 }
+
+Object.assign(MESSAGES.fr, SITE.fr)
+Object.assign(MESSAGES.en, SITE.en)
 
 export const t = (key) => MESSAGES[lang.value][key] ?? MESSAGES.fr[key] ?? key
 // Choisit le champ `<clé>_fr` ou `<clé>_en` d'un contenu venant de la BDD

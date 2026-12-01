@@ -13,6 +13,9 @@ import AdminPreviewFlag from './components/AdminPreviewFlag.vue'
 import SiteMaintenance from './components/SiteMaintenance.vue'
 import { checkSession } from './admin/api.js'
 import { loadSettings, settings, settingsReady } from './content/settings.js'
+import { t } from './i18n/index.js'
+import ReaderBar from './components/ReaderBar.vue'
+import ReadingRuler from './components/ReadingRuler.vue'
 
 // Le cadre d'admin (barre latérale) n'est chargé que sur les pages d'administration.
 const AdminLayout = defineAsyncComponent(() => import('./views/admin/AdminLayout.vue'))
@@ -32,7 +35,7 @@ const blocked = computed(() => settings.value.maintenanceOn && !isAdmin.value &&
 </script>
 
 <template>
-  <a class="skip" href="#contenu">Aller au contenu</a>
+  <a class="skip" href="#contenu">{{ t('skip.main') }}</a>
   <AdminLayout v-if="route.meta.adminLayout"><RouterView /></AdminLayout>
   <template v-else-if="!settingsReady && !isAdminArea" />
   <SiteMaintenance v-else-if="blocked" />
@@ -41,6 +44,8 @@ const blocked = computed(() => settings.value.maintenanceOn && !isAdmin.value &&
     <AppHeader v-if="!route.meta.fullscreen" />
     <main id="contenu"><RouterView /></main>
     <AppFooter v-if="!route.meta.fullscreen && route.query.outil !== 'sandbox'" />
+    <ReadingRuler />
+    <ReaderBar />
     <CookieBanner />
     <CvGate />
     <CommandPalette />

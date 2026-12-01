@@ -20,6 +20,7 @@ const SHAPES = {
   shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM8.5 12l2.5 2.5 4.5-5"/>',
   bug: '<path d="M9 8a3 3 0 0 1 6 0v1H9zM7 11h10v4a5 5 0 0 1-10 0zM12 11v9M3 12h4M17 12h4M4 7l3 2M20 7l-3 2"/>',
   castle: '<path d="M4 21V8h3v3h3V8h4v3h3V8h3v13zM10 21v-5a2 2 0 0 1 4 0v5"/>',
+  cup: '<path d="M5 10h11v4a5 5 0 0 1-5 5H10a5 5 0 0 1-5-5zM16 11h1.5a2.5 2.5 0 0 1 0 5H16M8 3c-1 1.2 1 2 0 3.2M12 3c-1 1.2 1 2 0 3.2"/>',
   mail: '<rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/>',
 }
 </script>

@@ -1,13 +1,23 @@
 <script setup>
 import { NAV } from '../data/nav.js'
+import { t } from '../i18n/index.js'
+import { unlock } from '../lib/achievements.js'
+
+// Cliquer 7 fois de suite sur le nom : un petit succès caché
+let clicks = 0, timer
+function logoClick() {
+  clicks++
+  clearTimeout(timer); timer = setTimeout(() => { clicks = 0 }, 1500)
+  if (clicks >= 7) { clicks = 0; unlock('signature') }
+}
 </script>
 
 <template>
   <header class="site-header">
-    <RouterLink class="brand" to="/">Guillaume <span>Rouyer</span></RouterLink>
-    <nav aria-label="Navigation principale">
+    <RouterLink class="brand" to="/" @click="logoClick">Guillaume <span>Rouyer</span></RouterLink>
+    <nav :aria-label="t('nav.main')">
       <ul>
-        <li v-for="item in NAV" :key="item.to"><RouterLink :to="item.to">{{ item.label }}</RouterLink></li>
+        <li v-for="item in NAV" :key="item.to"><RouterLink :to="item.to">{{ t(item.key) }}</RouterLink></li>
       </ul>
     </nav>
   </header>

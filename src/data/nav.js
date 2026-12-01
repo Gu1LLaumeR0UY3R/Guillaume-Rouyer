@@ -1,7 +1,7 @@
 export const NAV = [
-  { to: '/projets', label: 'Projets' },
-  { to: '/veille', label: 'Veille' },
-  { to: '/cybersecurite', label: 'Cybersécurité' },
-  { to: '/a-propos', label: 'À propos' },
-  { to: '/contact', label: 'Contact' },
+  { to: '/projets', key: 'nav.projects' },
+  { to: '/veille', key: 'nav.veille' },
+  { to: '/cybersecurite', key: 'nav.cyber' },
+  { to: '/a-propos', key: 'nav.about' },
+  { to: '/contact', key: 'nav.contact' },
 ]

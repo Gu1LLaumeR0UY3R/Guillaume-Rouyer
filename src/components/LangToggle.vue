@@ -1,10 +1,10 @@
 <script setup>
-import { lang, t } from '../i18n/index.js'
+import { lang, setLang, t } from '../i18n/index.js'
 </script>
 
 <template>
   <div class="lang" role="group" :aria-label="t('lang.label')">
-    <button v-for="l in ['fr', 'en']" :key="l" type="button" :aria-pressed="lang === l" :lang="l" @click="lang = l">{{ l.toUpperCase() }}</button>
+    <button v-for="l in ['fr', 'en']" :key="l" type="button" :aria-pressed="lang === l" :lang="l" @click="setLang(l)">{{ l.toUpperCase() }}</button>
   </div>
 </template>
 

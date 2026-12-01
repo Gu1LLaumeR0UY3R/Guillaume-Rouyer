@@ -4,7 +4,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useTheme } from '../composables/useTheme.js'
-import { lang } from '../i18n/index.js'
+import { lang, setLang } from '../i18n/index.js'
 import { projects, loadProjects, projectLink } from '../content/projects.js'
 import { fetchList } from '../content/veille.js'
 import { links, settings } from '../content/settings.js'
@@ -37,7 +37,7 @@ const items = computed(() => {
   for (const a of articles.value) out.push({ group: 'Veille', label: a.title, hint: 'Article', extra: a.excerpt, run: go(`/veille/${a.slug}`) })
   out.push(
     { group: 'Actions', label: 'Changer de thème clair / sombre', extra: 'theme dark light nuit', run: toggleTheme },
-    { group: 'Actions', label: lang.value === 'fr' ? 'Passer le site en anglais' : 'Passer le site en français', extra: 'langue english french', run: () => { lang.value = lang.value === 'fr' ? 'en' : 'fr' } },
+    { group: 'Actions', label: lang.value === 'fr' ? 'Passer le site en anglais' : 'Passer le site en français', extra: 'langue english french', run: () => setLang(lang.value === 'fr' ? 'en' : 'fr') },
     { group: 'Actions', label: 'Ouvrir le terminal', extra: 'terminal console shell commande', run: fire('open-terminal') },
     { group: 'Actions', label: 'Voir mes succès', extra: 'succes achievements trophees', run: fire('open-succes') },
     { group: 'Actions', label: 'Ouvrir les réglages d\'accessibilité', extra: 'a11y handicap contraste taille', run: fire('open-a11y') },

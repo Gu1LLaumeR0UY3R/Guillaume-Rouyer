@@ -1,3 +1,4 @@
+import './composables/useTheme.js' // applique le thème (auto selon l'heure) avant l'affichage
 import { loadProjects } from './content/projects.js'
 import { createApp } from 'vue'
 import App from './App.vue'
