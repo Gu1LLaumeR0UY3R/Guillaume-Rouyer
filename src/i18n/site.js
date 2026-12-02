@@ -4,7 +4,7 @@ export const SITE = {
   fr: {
     'skip.main': 'Aller au contenu',
     'nav.veille': 'Veille', 'nav.cyber': 'Cybersécurité', 'nav.home': 'Accueil', 'nav.main': 'Navigation principale',
-    'dock.label': 'Outils du site', 'dock.search': 'Rechercher (Ctrl K)', 'dock.succes': 'Mes succès', 'dock.a11y': 'Accessibilité', 'dock.toLight': 'Passer en mode clair', 'dock.toDark': 'Passer en mode sombre', 'dock.lang': 'EN · Switch to English', 'dock.langShort': 'EN',
+    'dock.label': 'Outils du site', 'dock.search': 'Rechercher (Ctrl K)', 'dock.terminal': 'Ouvrir le terminal (touche `)', 'footer.terminal': 'Terminal', 'dock.succes': 'Mes succès', 'dock.a11y': 'Accessibilité', 'dock.toLight': 'Passer en mode clair', 'dock.toDark': 'Passer en mode sombre', 'dock.lang': 'EN · Switch to English', 'dock.langShort': 'EN',
     'footer.contact': 'Me contacter', 'footer.forest': 'La grande forêt', 'explore.forestDesc': 'Plante un arbre dans la forêt partagée', 'footer.now': 'Maintenant', 'footer.tools': 'Mes outils', 'footer.changelog': 'Changelog', 'footer.succes': 'Mes succès', 'footer.legal': 'Mentions légales', 'footer.privacy': 'Confidentialité', 'footer.site': 'Le site', 'footer.info': 'Informations légales',
     'home.featured': 'Projets phares', 'home.featuredIntro': 'Les projets dont je suis le plus fier, avec leur histoire et leurs choix techniques.', 'home.discover': 'Découvrir le projet →', 'home.allProjects': 'Voir tous les projets',
     'explore.title': 'Explorer le site', 'explore.intro': 'Toutes les pages sont accessibles d’ici, en un clic.', 'explore.open': 'Ouvrir →',
@@ -28,7 +28,7 @@ export const SITE = {
   en: {
     'skip.main': 'Skip to content',
     'nav.projects': 'Projects', 'nav.veille': 'Tech watch', 'nav.cyber': 'Cybersecurity', 'nav.about': 'About', 'nav.contact': 'Contact', 'nav.home': 'Home', 'nav.main': 'Main navigation',
-    'dock.label': 'Site tools', 'dock.search': 'Search (Ctrl K)', 'dock.succes': 'My achievements', 'dock.a11y': 'Accessibility', 'dock.toLight': 'Switch to light mode', 'dock.toDark': 'Switch to dark mode', 'dock.lang': 'FR · Passer en français', 'dock.langShort': 'FR',
+    'dock.label': 'Site tools', 'dock.search': 'Search (Ctrl K)', 'dock.terminal': 'Open the terminal (` key)', 'footer.terminal': 'Terminal', 'dock.succes': 'My achievements', 'dock.a11y': 'Accessibility', 'dock.toLight': 'Switch to light mode', 'dock.toDark': 'Switch to dark mode', 'dock.lang': 'FR · Passer en français', 'dock.langShort': 'FR',
     'footer.contact': 'Get in touch', 'footer.forest': 'The great forest', 'explore.forestDesc': 'Plant a tree in the shared forest', 'footer.now': 'Now', 'footer.tools': 'My tools', 'footer.changelog': 'Changelog', 'footer.succes': 'Achievements', 'footer.legal': 'Legal notice', 'footer.privacy': 'Privacy', 'footer.site': 'The site', 'footer.info': 'Legal information',
     'home.featured': 'Featured projects', 'home.featuredIntro': 'The projects I am proudest of, with their story and technical choices.', 'home.discover': 'See the project →', 'home.allProjects': 'See all projects',
     'explore.title': 'Explore the site', 'explore.intro': 'Every page is one click away from here.', 'explore.open': 'Open →',

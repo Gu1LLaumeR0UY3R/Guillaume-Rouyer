@@ -5,6 +5,7 @@ import { track } from '../stats.js'
 import { reopenBanner } from '../consent.js'
 import { t } from '../i18n/index.js'
 const openSucces = () => window.dispatchEvent(new CustomEvent('open-succes'))
+const openTerminal = () => window.dispatchEvent(new CustomEvent('open-terminal'))
 </script>
 
 <template>
@@ -24,6 +25,7 @@ const openSucces = () => window.dispatchEvent(new CustomEvent('open-succes'))
           <RouterLink to="/foret">{{ t('footer.forest') }}</RouterLink>
           <RouterLink to="/outils">{{ t('footer.tools') }}</RouterLink>
           <RouterLink to="/changelog">{{ t('footer.changelog') }}</RouterLink>
+          <button type="button" class="lk" @click="openTerminal">{{ t('footer.terminal') }}</button>
           <button type="button" class="lk" @click="openSucces">{{ t('footer.succes') }}</button>
         </nav>
         <nav :aria-label="t('footer.info')">
