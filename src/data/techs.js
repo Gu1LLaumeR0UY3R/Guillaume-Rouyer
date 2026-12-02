@@ -1,5 +1,5 @@
 // Technologies et outils affichés sur la page « Mes outils ».
-// Pour afficher un vrai logo : déposer un fichier public/techs/<id>.svg (ou .png) ; sans fichier, une initiale colorée s'affiche.
+// Logos : public/techs/<id>.svg (icônes Simple Icons, CC0, et Lobe Icons pour ChatGPT/Grok ; marques déposées de leurs propriétaires). Sans fichier, une initiale colorée s'affiche.
 // `match` : mots qui, au début d'une technologie listée dans un projet, la relient à cette fiche.
 export const TECH_CATS = [
   { id: 'lang', fr: 'Langages', en: 'Languages' },
