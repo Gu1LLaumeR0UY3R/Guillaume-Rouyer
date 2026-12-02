@@ -11,6 +11,8 @@ export const BASE = [
   { id: 'curieux', emblem: 'search', rarity: 2, cat: 'Découverte', title: 'Curieux', desc: 'Ouvrir la palette de commandes (Ctrl K).' },
   { id: 'nocturne', emblem: 'moon', rarity: 2, cat: 'Collection', title: 'Oiseau de nuit', desc: 'Passer en mode sombre.' },
   { id: 'accessible', emblem: 'person', rarity: 2, cat: 'Découverte', title: 'Pour tous', desc: 'Ouvrir les réglages d\'accessibilité.' },
+  { id: 'biodiversite', emblem: 'sprout', rarity: 2, cat: 'Collection', title: 'Biodiversité', desc: 'Planter 5 essences différentes dans la grande forêt.' },
+  { id: 'patience', emblem: 'sprout', rarity: 3, cat: 'Secrets', title: 'Patience récompensée', desc: 'Voir un de tes arbres devenir grand (30 jours).', hidden: true, hint: 'Les bonnes choses prennent du temps.' },
   { id: 'forestier', emblem: 'sprout', rarity: 2, cat: 'Collection', title: 'Forestier', desc: 'Planter un arbre dans la grande forêt partagée.' },
   { id: 'jardinier', emblem: 'sprout', rarity: 2, cat: 'Collection', title: 'Main verte', desc: 'Planter un arbre dans le décor.' },
   { id: 'cv', emblem: 'doc', rarity: 3, cat: 'Exploration', title: 'Recruteur', desc: 'Ouvrir le téléchargement du CV.' },

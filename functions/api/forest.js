@@ -4,13 +4,13 @@ import { HttpError, getIp, json, readJson, route, sameOrigin } from '../_lib/htt
 import { dayHash } from '../_lib/visitor.js'
 
 const W = 120, H = 80
-const KINDS = 5, MAX_TREES = 20_000, PER_VISITOR_MS = 5 * 60_000, PER_HOUR = 300
+const KINDS = 8, MAX_TREES = 20_000, PER_VISITOR_MS = 5 * 60_000, PER_HOUR = 300
 
 export const onRequest = (ctx) => route(ctx, { GET, POST })
 
 async function GET({ env }) {
-  const { results } = await env.DB.prepare('SELECT x, y, k FROM forest_trees ORDER BY at LIMIT ?').bind(MAX_TREES).all()
-  return json({ w: W, h: H, trees: results.map((r) => [r.x, r.y, r.k]) }, 200, { 'Cache-Control': 'public, max-age=10' })
+  const { results } = await env.DB.prepare('SELECT x, y, k, at FROM forest_trees ORDER BY at LIMIT ?').bind(MAX_TREES).all()
+  return json({ w: W, h: H, now: Date.now(), trees: results.map((r) => [r.x, r.y, r.k, r.at]) }, 200, { 'Cache-Control': 'public, max-age=10' })
 }
 
 async function POST({ request, env }) {
@@ -29,9 +29,10 @@ async function POST({ request, env }) {
   if (recent.n >= PER_HOUR) throw new HttpError(429, 'La forêt se repose un peu : réessaie plus tard.')
   if (total.n >= MAX_TREES) throw new HttpError(409, 'La forêt est pleine !')
 
-  const k = crypto.getRandomValues(new Uint8Array(1))[0] % KINDS
+  const k = b.k === undefined ? crypto.getRandomValues(new Uint8Array(1))[0] % KINDS : b.k // essence choisie par le visiteur
+  if (!Number.isInteger(k) || k < 0 || k >= KINDS) throw new HttpError(400, 'Essence invalide')
   const ins = await env.DB.prepare('INSERT OR IGNORE INTO forest_trees (x, y, k, at) VALUES (?, ?, ?, ?)').bind(x, y, k, now).run()
   if (!ins.meta?.changes) throw new HttpError(409, 'Un arbre pousse déjà ici.')
   await env.DB.prepare('INSERT INTO forest_rate (day, h, at) VALUES (?, ?, ?) ON CONFLICT(day, h) DO UPDATE SET at = excluded.at').bind(day, h, now).run()
-  return json({ ok: true, tree: [x, y, k], total: total.n + 1 }, 201)
+  return json({ ok: true, tree: [x, y, k, now], now, total: total.n + 1 }, 201)
 }
