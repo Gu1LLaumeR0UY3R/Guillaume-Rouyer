@@ -15,6 +15,7 @@ const routes = [
   { path: '/projets/bataille-navale', name: 'bataille-navale', component: () => import('../views/BatailleNavaleView.vue'), meta: { desc: "Bataille Navale : jeu jouable en ligne avec une IA à plusieurs niveaux, étude de cas technique du projet.", title: 'Bataille Navale' } },
   { path: '/projets/goodnight', name: 'goodnight', component: () => import('../views/ProjectGate.vue'), meta: { desc: "Goodnight : plateforme de location immobilière en PHP MVC, trois rôles, tableaux de bord KPI et sécurité PDO/XSS.", title: 'Goodnight', project: 'goodnight', view: () => import('../views/GoodnightView.vue') } },
   { path: '/projets/:slug', name: 'project', component: () => import('../views/ProjectView.vue'), meta: { title: 'Projet' } },
+  { path: '/foret', name: 'forest', component: () => import('../views/ForestView.vue'), meta: { desc: 'La grande forêt : un terrain partagé où chaque visiteur peut planter un arbre.', title: 'La grande forêt' } },
   { path: '/teapot', name: 'teapot', component: () => import('../views/TeapotView.vue'), meta: { title: '418 · Je suis une théière', noindex: true } },
   { path: '/418', redirect: '/teapot' },
   { path: '/mentions-legales', name: 'legal', component: () => import('../views/LegalView.vue'), meta: { desc: "Mentions légales du site guillaume-rouyer.pages.dev : éditeur, hébergeur et propriété intellectuelle.", title: 'Mentions légales' } },

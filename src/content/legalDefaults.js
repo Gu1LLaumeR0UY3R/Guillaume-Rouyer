@@ -26,7 +26,7 @@ export const LEGAL_DEFAULT = {
 }
 
 export const PRIVACY_DEFAULT = {
-  updated: '22 novembre 2026',
+  updated: '1er décembre 2026',
   sections: [
   {
     "title": "En résumé",
@@ -47,6 +47,14 @@ export const PRIVACY_DEFAULT = {
   {
     "title": "Journaux de sécurité",
     "body": "Lorsque le serveur du site est sollicité (notamment lors d'une tentative de connexion à l'espace d'administration, réservé à l'éditeur du site), il enregistre l'adresse IP, le pays, la date, la page demandée et le type de navigateur. Ces journaux servent uniquement à la sécurité du site (détecter et bloquer les tentatives d'intrusion), reposent sur l'intérêt légitime de l'éditeur et sont supprimés au bout de 30 jours.\n\nPour se protéger d'une attaque, l'éditeur peut bloquer l'accès au site à un pays, à un continent ou à une adresse IP. Une adresse IP n'est conservée dans ce but que le temps du blocage, 30 jours au maximum, puis effacée. Seuls le pays (déduit par l'hébergeur) et le nombre d'accès bloqués sont comptés, sans aucune adresse.\n\nUn cookie technique de session n'est créé que lors de la connexion à l'espace d'administration. Il est strictement nécessaire à son fonctionnement et ne concerne pas les visiteurs."
+  },
+  {
+    "title": "Réglages enregistrés sur ton appareil",
+    "body": "Ta langue, ton thème (clair, sombre ou automatique selon l'heure), tes réglages d'accessibilité et tes succès sont gardés dans le stockage local de ton navigateur. Ils ne sont jamais envoyés au serveur et tu peux les effacer à tout moment depuis les réglages de ton navigateur."
+  },
+  {
+    "title": "La grande forêt",
+    "body": "Quand tu plantes un arbre dans la grande forêt, le serveur enregistre sa case, son essence et sa date : aucune donnée personnelle n'y est attachée. Pour limiter les abus (un arbre toutes les 5 minutes), il garde une empreinte de ton adresse IP, mélangée à un secret et au jour. Elle ne permet pas de te reconnaître d'un jour à l'autre et elle est supprimée après 3 jours."
   },
   {
     "title": "Polices de caractères",

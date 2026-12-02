@@ -13,6 +13,7 @@ const MAIN = [
 const MORE = [
   { to: '/maintenant', k: 'footer.now', d: 'explore.nowDesc' },
   { to: '/outils', k: 'footer.tools', d: 'explore.toolsDesc' },
+  { to: '/foret', k: 'footer.forest', d: 'explore.forestDesc' },
   { to: '/changelog', k: 'footer.changelog', d: 'explore.changelogDesc' },
 ]
 </script>
@@ -31,7 +32,7 @@ const MORE = [
             <span class="go" aria-hidden="true">{{ t('explore.open') }}</span>
           </RouterLink>
           <div v-if="c.links" class="deep">
-            <RouterLink v-for="l in c.links" :key="l.to" :to="l.to">{{ t(l.key) }}</RouterLink>
+            <RouterLink v-for="l in c.links" :key="l.to" :to="l.to">{{ l.key ? t(l.key) : l.label }}</RouterLink>
           </div>
         </li>
       </ul>

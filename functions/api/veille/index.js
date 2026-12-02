@@ -1,10 +1,13 @@
 // Public : articles publiés (sans le texte) + sujets utilisés (pour les filtres). ?sujet=<slug> filtre par sujet.
 import { json, route } from '../../_lib/http.js'
+import { weeklyDraft } from '../../_lib/aiveille.js'
 import { ARTICLE_COLUMNS, articleToApi, topicToApi, topicsByArticle, validSlug } from '../../_lib/veille.js'
 
 export const onRequest = (ctx) => route(ctx, { GET })
 
-async function GET({ env, request }) {
+async function GET(ctx) {
+  const { env, request } = ctx
+  ctx.waitUntil?.(weeklyDraft(env)) // brouillon IA hebdomadaire (voir _lib/aiveille.js)
   const sujet = new URL(request.url).searchParams.get('sujet')
   const topicSlug = sujet ? validSlug(sujet) : null
   const [{ results }, topicMap, { results: topics }] = await Promise.all([

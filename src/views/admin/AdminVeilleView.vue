@@ -13,6 +13,11 @@ const topics = ref([])
 const error = ref('')
 const loaded = ref(false)
 const filter = ref('all')
+const aiBusy = ref(false)
+async function aiDraft() {
+  aiBusy.value = true; error.value = ''
+  try { const r = await api('/api/admin/veille/ai', { method: 'POST' }); toast(`Brouillon IA créé : « ${r.title} ». Relis-le avant de publier.`, 'info'); await load() } catch (e) { error.value = e.message } finally { aiBusy.value = false }
+}
 const busy = ref('') // identifiant de l'article ou du sujet en cours de traitement (évite le double clic)
 
 const FILTERS = [['all', 'Tous'], ['published', 'Publiés'], ['draft', 'Brouillons']]
@@ -136,6 +141,7 @@ async function move(i, d) {
         <div class="chips" role="group" aria-label="Filtrer par statut">
           <button v-for="[v, l] in FILTERS" :key="v" type="button" class="chip" :class="{ on: filter === v }" :aria-pressed="filter === v" @click="filter = v">{{ l }} ({{ counts[v] }})</button>
         </div>
+        <button class="btn btn-ghost" type="button" :disabled="aiBusy" @click="aiDraft">{{ aiBusy ? 'Rédaction…' : 'Brouillon IA' }}</button>
         <RouterLink class="btn btn-primary" to="/admin/veille/nouveau">+ Nouvel article</RouterLink>
       </div>
 

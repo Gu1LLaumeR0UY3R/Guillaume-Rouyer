@@ -22,6 +22,7 @@ const openSucces = () => window.dispatchEvent(new CustomEvent('open-succes'))
         <p>{{ settings.footerText }}</p>
         <nav :aria-label="t('footer.site')">
           <RouterLink to="/maintenant">{{ t('footer.now') }}</RouterLink>
+          <RouterLink to="/foret">{{ t('footer.forest') }}</RouterLink>
           <RouterLink to="/outils">{{ t('footer.tools') }}</RouterLink>
           <RouterLink to="/changelog">{{ t('footer.changelog') }}</RouterLink>
           <button type="button" class="lk" @click="openSucces">{{ t('footer.succes') }}</button>

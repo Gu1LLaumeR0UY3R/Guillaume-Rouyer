@@ -9,3 +9,7 @@ binding = "DB"
 database_name = "portfolio-db"
 database_id = "f5822eac-50e5-4689-b4ca-8b0b1ae553a3"
 migrations_dir = "migrations"
+
+# Workers AI : rédige les brouillons de veille automatique (voir functions/_lib/aiveille.js).
+[ai]
+binding = "AI"
