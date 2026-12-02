@@ -7,7 +7,7 @@ import './adminForm.css'
 
 const STATIC = [
   ['/', 'Accueil'], ['/projets', 'Projets'], ['/veille', 'Veille'], ['/a-propos', 'À propos'], ['/contact', 'Contact'],
-  ['/maintenant', 'Maintenant'], ['/outils', 'Outils'], ['/changelog', 'Changelog'], ['/projets/bataille-navale', 'Bataille Navale'],
+  ['/outils', 'Outils'], ['/changelog', 'Changelog'], ['/projets/bataille-navale', 'Bataille Navale'],
   ['/projets/goodnight', 'Goodnight'], ['/mentions-legales', 'Mentions légales'], ['/confidentialite', 'Confidentialité'],
 ]
 const rows = ref([]), running = ref(false), done = ref(0), total = ref(0), error = ref(''), openPath = ref(null), at = ref(null)

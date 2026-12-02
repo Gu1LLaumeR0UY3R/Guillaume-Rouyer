@@ -40,8 +40,10 @@ export function parseAnswer(text) {
   const clean = String(text ?? '').replace(/\r/g, '').trim()
   const title = clean.match(/^\s*TITRE\s*:\s*(.+)$/im)?.[1]?.trim().replace(/^["«»*#\s]+|["«»*\s]+$/g, '')
   const excerpt = clean.match(/^\s*RESUME\s*:\s*(.+)$/im)?.[1]?.trim()
-  const body = clean.split(/^\s*-{3,}\s*$/m).slice(1).join('\n').trim()
-  if (!title || !excerpt || body.length < 400) throw new Error('Réponse de l’IA incomplète')
+  // Corps : après la ligne « --- » ; à défaut, tout ce qui suit la ligne RESUME
+  let body = clean.split(/^\s*-{3,}\s*$/m).slice(1).join('\n').trim()
+  if (!body) body = clean.replace(/^[\s\S]*?^\s*RESUME\s*:.*$/im, '').trim()
+  if (!title || !excerpt || body.length < 300) throw new Error('Réponse de l’IA incomplète (' + clean.length + ' caractères reçus)')
   return { title: title.slice(0, 140), excerpt: excerpt.slice(0, 280), body: body.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1') } // l'IA n'a pas le droit d'écrire des liens ni des images : les sources viennent du code
 }
 

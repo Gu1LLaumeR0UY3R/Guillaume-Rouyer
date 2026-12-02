@@ -22,7 +22,7 @@ const hist = []
 let hi = 0
 let articles = null
 
-const PAGES = { accueil: '/', projets: '/projets', veille: '/veille', 'a-propos': '/a-propos', contact: '/contact', maintenant: '/maintenant', outils: '/outils', changelog: '/changelog', mentions: '/mentions-legales', confidentialite: '/confidentialite' }
+const PAGES = { accueil: '/', projets: '/projets', veille: '/veille', 'a-propos': '/a-propos', contact: '/contact', outils: '/outils', changelog: '/changelog', mentions: '/mentions-legales', confidentialite: '/confidentialite' }
 const norm = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim()
 const print = (...l) => { out.value.push(...l.map((t) => ({ t, k: 'o' }))); nextTick(() => { if (scroller.value) scroller.value.scrollTop = scroller.value.scrollHeight }) }
 

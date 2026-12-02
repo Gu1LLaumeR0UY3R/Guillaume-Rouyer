@@ -13,6 +13,8 @@ async function POST(ctx) {
     await log(ctx, 'info', 'veille_ai_draft', { slug: r.slug })
     return json({ ok: true, ...r }, 201)
   } catch (e) {
-    return json({ error: e.status ? e.message : 'Génération impossible pour le moment. Réessaie plus tard.' }, e.status ?? 502)
+    console.error('veille_ai', e?.message)
+    // Route réservée à l'admin : on affiche la vraie cause pour pouvoir la corriger
+    return json({ error: `Génération impossible : ${String(e?.message ?? e).slice(0, 200)}` }, e.status ?? 502)
   }
 }

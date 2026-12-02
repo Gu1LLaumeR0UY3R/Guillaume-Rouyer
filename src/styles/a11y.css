@@ -18,12 +18,11 @@
 /* Grand curseur */
 :root[data-a11y-cursor=large],:root[data-a11y-cursor=large] *{cursor:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 24 24'><path d='M3 2l16 9-7 2 4 8-3 1.5-4-8-5 5z' fill='black' stroke='white' stroke-width='1.5' stroke-linejoin='round'/></svg>") 4 2,auto}
 :root[data-a11y-cursor=large] a,:root[data-a11y-cursor=large] button,:root[data-a11y-cursor=large] [role=button],:root[data-a11y-cursor=large] label,:root[data-a11y-cursor=large] summary{cursor:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 24 24'><path d='M9 2h2.5v9l1-.5V9.5l2.2-.2 1 .6.1 1 1.7.2 1 .9V16l-2 5.5H9.5L5 14.5 6.6 13 9 15z' fill='white' stroke='black' stroke-width='1.2' stroke-linejoin='round'/></svg>") 12 2,pointer}
-/* Daltonisme : palettes sûres (bleu/orange pour rouge-vert, rose/turquoise pour bleu-jaune). Les statuts gardent leur texte : la couleur n'est jamais seule. */
-:root[data-a11y-cb=deut][data-theme=light],:root[data-a11y-cb=prot][data-theme=light]{--green:#0b5cad;--neon:#c26a00;--glow:rgba(11,92,173,.28);--on-green:#fff}
-:root[data-a11y-cb=deut][data-theme=dark],:root[data-a11y-cb=prot][data-theme=dark]{--green:#6cc0f5;--neon:#ffb23f;--glow:rgba(108,192,245,.3);--on-green:#00203a}
-:root[data-a11y-cb=trit][data-theme=light]{--green:#a3174f;--neon:#00857a;--glow:rgba(163,23,79,.28);--on-green:#fff}
-:root[data-a11y-cb=trit][data-theme=dark]{--green:#ff8fb7;--neon:#4fd1c5;--glow:rgba(255,143,183,.3);--on-green:#3a0017}
-:root[data-a11y-cb=gray] #app{filter:grayscale(1) contrast(1.08)}
+/* Daltonisme : une rotation de teinte sur toute la page. Rouge-vert (deutéranopie, protanopie) : le vert devient bleu partout.
+   Bleu-jaune (tritanopie) : le vert devient rose et le bleu devient orange. Les statuts gardent leur texte : la couleur n'est jamais seule. */
+:root[data-a11y-cb=deut],:root[data-a11y-cb=prot]{filter:hue-rotate(75deg) saturate(1.15)}
+:root[data-a11y-cb=trit]{filter:hue-rotate(180deg) saturate(1.1)}
+:root[data-a11y-cb=gray]{filter:grayscale(1) contrast(1.08)}
 :root[data-a11y-cb] a:not(.btn):not(.card):not(.main){text-decoration:underline;text-underline-offset:3px}
 :root[data-a11y-cb] .fe::before,:root[data-a11y-cb] .err::before{content:'✖ '}
 :root[data-a11y-cb] .fo::before{content:''}

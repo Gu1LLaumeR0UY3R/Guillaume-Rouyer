@@ -61,7 +61,13 @@ export async function loadCustom() {
   custom.value = Object.fromEntries(d.items.map((o) => [o.id, { ...(o.title && { title: o.title }), ...(o.desc !== undefined && { desc: o.desc }), }]))
 }
 const KEY = 'succes'
-const read = () => { try { const v = JSON.parse(localStorage.getItem(KEY)); return v && typeof v === 'object' ? v : {} } catch { return {} } }
+const readFrom = (st) => { try { const v = JSON.parse(st.getItem(KEY)); return v && typeof v === 'object' ? v : {} } catch { return {} } }
+// localStorage d'abord, sessionStorage en secours (navigateur qui bloque ou efface le stockage local) : un succès n'est jamais annoncé deux fois
+const read = () => ({ ...readFrom(sessionStorage), ...readFrom(localStorage) })
+function save(v) {
+  try { localStorage.setItem(KEY, JSON.stringify(v)) } catch { /* stockage local indisponible */ }
+  try { sessionStorage.setItem(KEY, JSON.stringify(v)) } catch { /* ignoré */ }
+}
 export const unlocked = ref(read()) // { id: timestamp }
 export const toasts = ref([])
 export const count = computed(() => BASE.filter((a) => unlocked.value[a.id]).length)
@@ -74,17 +80,18 @@ function next() {
   }, 5200)
 }
 export function unlock(id) {
+  unlocked.value = { ...read(), ...unlocked.value } // relit le stockage : un autre onglet a pu débloquer entre-temps
   if (unlocked.value[id]) return
   const a = merged.value.find((x) => x.id === id)
   if (!a) return
   unlocked.value = { ...unlocked.value, [id]: Date.now() }
-  try { localStorage.setItem(KEY, JSON.stringify(unlocked.value)) } catch { /* stockage indisponible */ }
+  save(unlocked.value)
   toasts.value = [...toasts.value, { key: id + Date.now(), ...a }]
   if (toasts.value.length === 1) next()
 }
 export function reset() {
   unlocked.value = {}
-  try { localStorage.removeItem(KEY) } catch { /* ignoré */ }
+  try { localStorage.removeItem(KEY); sessionStorage.removeItem(KEY) } catch { /* ignoré */ }
 }
 
 const seen = new Set()

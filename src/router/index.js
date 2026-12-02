@@ -19,9 +19,9 @@ const routes = [
   { path: '/teapot', name: 'teapot', component: () => import('../views/TeapotView.vue'), meta: { title: '418 · Je suis une théière', noindex: true } },
   { path: '/418', redirect: '/teapot' },
   { path: '/mentions-legales', name: 'legal', component: () => import('../views/LegalView.vue'), meta: { desc: "Mentions légales du site guillaume-rouyer.pages.dev : éditeur, hébergeur et propriété intellectuelle.", title: 'Mentions légales' } },
-  { path: '/maintenant', name: 'now', component: () => import('../views/InfoPageView.vue'), meta: { title: 'Maintenant', block: 'now', desc: 'Ce sur quoi je travaille et ce que j\'apprends en ce moment.' } },
-  { path: '/outils', name: 'tools', component: () => import('../views/InfoPageView.vue'), meta: { title: 'Mes outils', block: 'tools', desc: 'Les langages, frameworks et outils que j\'utilise au quotidien.' } },
-  { path: '/changelog', name: 'changelog', component: () => import('../views/InfoPageView.vue'), meta: { title: 'Changelog', block: 'changelog', desc: 'Le journal des évolutions de mon portfolio et de mes projets.' } },
+  { path: '/maintenant', redirect: '/' }, // page supprimée
+  { path: '/outils', name: 'tools', component: () => import('../views/ToolsView.vue'), meta: { title: 'Mes outils', desc: 'Les langages, frameworks, outils et IA que j\'utilise, avec les projets liés à chacun.' } },
+  { path: '/changelog', name: 'changelog', component: () => import('../views/ChangelogView.vue'), meta: { title: 'Changelog', block: 'changelog', desc: 'Le journal des évolutions de mon portfolio, du plus récent au plus ancien.' } },
   { path: '/confidentialite', name: 'privacy', component: () => import('../views/PrivacyView.vue'), meta: { desc: "Politique de confidentialité : données collectées, cookies, statistiques anonymes et tes droits.", title: 'Confidentialité' } },
   // Administration : jamais indexée, tableau de bord protégé par la session
   { path: '/admin', name: 'admin-login', component: () => import('../views/admin/AdminLoginView.vue'), meta: { title: 'Administration', noindex: true } },

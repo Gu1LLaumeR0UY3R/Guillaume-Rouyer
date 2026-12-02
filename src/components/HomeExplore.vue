@@ -11,7 +11,6 @@ const MAIN = [
   { to: '/contact', k: 'contact', icon: 'M3 6h18v12H3zM3 7l9 7 9-7' },
 ]
 const MORE = [
-  { to: '/maintenant', k: 'footer.now', d: 'explore.nowDesc' },
   { to: '/outils', k: 'footer.tools', d: 'explore.toolsDesc' },
   { to: '/foret', k: 'footer.forest', d: 'explore.forestDesc' },
   { to: '/changelog', k: 'footer.changelog', d: 'explore.changelogDesc' },

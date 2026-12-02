@@ -39,7 +39,7 @@ const onKeyUp = (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefa
 function drink() { pouring.value = false; level.value = 0; spilled = spill.value > 0; msg.value = tx.value.gone }
 function wipe() { spill.value = 0; spilled = false; msg.value = tx.value.clean }
 
-onMounted(() => { unlock('theiere'); last = performance.now(); raf = requestAnimationFrame(loop); msg.value = tx.value.empty; window.addEventListener('pointerup', stop); window.addEventListener('blur', stop) })
+onMounted(() => { unlock('theiere'); try { console.log('%c☕ cafe()', 'color:#9a9a9a') } catch { /* console indisponible */ }; last = performance.now(); raf = requestAnimationFrame(loop); msg.value = tx.value.empty; window.addEventListener('pointerup', stop); window.addEventListener('blur', stop) })
 onBeforeUnmount(() => { cancelAnimationFrame(raf); window.removeEventListener('pointerup', stop); window.removeEventListener('blur', stop) })
 
 // Géométrie : la théière pivote autour de son coin bas-droit ; le jet part de l'extrémité du bec et tombe dans la tasse.

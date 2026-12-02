@@ -376,6 +376,11 @@ onMounted(() => {
   const r = world.value.getBoundingClientRect(); size.w = r.width || 1000; size.h = r.height || 600
   recenter()
 })
+function onShortcut(e) {
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName)) { e.preventDefault(); undo() }
+}
+window.addEventListener('keydown', onShortcut)
+onBeforeUnmount(() => { window.removeEventListener('keydown', onShortcut) })
 onBeforeUnmount(() => { token++; stop(); endSweep(); endPaint(); ro?.disconnect(); cancelAnimationFrame(raf); cancelAnimationFrame(panRaf) })
 
 // ---------- test de la simulation (bouton rouge) ----------

@@ -8,7 +8,7 @@ import { defaults } from '../../content/siteDefaults.js'
 import DraftBar from './DraftBar.vue'
 import './adminForm.css'
 
-const TABS = [['home', 'Accueil'], ['about', 'À propos'], ['skills', 'Compétences'], ['timeline', 'Parcours'], ['contact', 'Contact'], ['legal', 'Mentions légales'], ['privacy', 'Confidentialité'], ['now', 'Maintenant'], ['tools', 'Mes outils'], ['changelog', 'Changelog']]
+const TABS = [['home', 'Accueil'], ['about', 'À propos'], ['skills', 'Compétences'], ['timeline', 'Parcours'], ['contact', 'Contact'], ['legal', 'Mentions légales'], ['privacy', 'Confidentialité'], ['changelog', 'Changelog']]
 const tab = ref(new URLSearchParams(location.search).get('onglet') || 'home')
 if (!TABS.some(([k]) => k === tab.value)) tab.value = 'home'
 
