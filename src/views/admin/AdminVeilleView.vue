@@ -16,7 +16,24 @@ const filter = ref('all')
 const aiBusy = ref(false)
 async function aiDraft() {
   aiBusy.value = true; error.value = ''
-  try { const r = await api('/api/admin/veille/ai', { method: 'POST' }); toast(`Brouillon IA créé : « ${r.title} ». Relis-le avant de publier.`, 'info'); await load() } catch (e) { error.value = e.message } finally { aiBusy.value = false }
+  try {
+    const r = await api('/api/admin/veille/ai', { method: 'POST' })
+    toast(`${r.created.length} brouillon(s) IA créé(s) (${r.created.map((c) => c.theme).join(', ')}).${r.errors.length ? ` Échec : ${r.errors.join(' ; ')}` : ''} Relis-les avant de publier.`, 'info'); await load()
+  } catch (e) { error.value = e.message } finally { aiBusy.value = false }
+}
+// Thèmes de la veille automatique (un article par thème actif et par semaine)
+const ai = reactive({ themes: [], aiReady: true, auto: true, publishAuto: false, saving: false })
+const feedsText = (t) => t.feeds.join('\n')
+async function loadThemes() {
+  try { const r = await api('/api/admin/veille/ai-themes'); Object.assign(ai, r, { themes: r.themes.map((t) => ({ ...t })) }) } catch { /* section facultative */ }
+}
+function addTheme() { ai.themes.push({ name: '', color: '#6c8cff', enabled: true, angle: '', feeds: [] }) }
+async function saveThemes() {
+  ai.saving = true; error.value = ''
+  try {
+    const r = await api('/api/admin/veille/ai-themes', { method: 'PUT', body: { themes: ai.themes.map((t) => ({ ...t, feeds: t.feeds })) } })
+    ai.themes = r.themes.map((t) => ({ ...t })); toast('Thèmes enregistrés.', 'info')
+  } catch (e) { error.value = e.message } finally { ai.saving = false }
 }
 const busy = ref('') // identifiant de l'article ou du sujet en cours de traitement (évite le double clic)
 
@@ -52,7 +69,7 @@ async function load() {
     error.value = ''
   } catch (e) { error.value = e.message } finally { loaded.value = true }
 }
-onMounted(load)
+onMounted(() => { load(); loadThemes() })
 
 // ---------- Actions groupées ----------
 const bulk = useBulk((a) => a.slug)
@@ -194,6 +211,30 @@ async function move(i, d) {
       </table>
     </section>
 
+    <section aria-labelledby="h-ai" class="topics">
+      <div class="bar"><h2 id="h-ai">Veille automatique</h2></div>
+      <p class="hint">Chaque semaine, un brouillon est rédigé par l'IA pour chaque thème actif, à partir de flux RSS publics (jamais sans sources). Ajoute n'importe quel sujet : un nom et une ou plusieurs adresses de flux.</p>
+      <p class="hint" role="status">
+        IA : <strong>{{ ai.aiReady ? 'connectée' : 'non connectée (liaison « AI » à ajouter dans Cloudflare)' }}</strong> ·
+        Déclenchement hebdomadaire : <strong>{{ ai.auto ? 'oui' : 'non' }}</strong> ·
+        Publication : <strong>{{ ai.publishAuto ? 'automatique' : 'en brouillon à relire' }}</strong>
+      </p>
+      <ul class="tlist">
+        <li v-for="(t, i) in ai.themes" :key="i" class="aith">
+          <label class="on"><input v-model="t.enabled" type="checkbox" /> Actif</label>
+          <input v-model="t.color" type="color" :aria-label="`Couleur du thème ${t.name || i + 1}`" />
+          <input v-model="t.name" maxlength="40" required placeholder="Nom du thème (ex. : Volcans)" :aria-label="`Nom du thème ${i + 1}`" />
+          <textarea :value="feedsText(t)" rows="3" placeholder="Adresses de flux RSS, une par ligne (https://…)" :aria-label="`Flux RSS du thème ${t.name || i + 1}`" @input="t.feeds = $event.target.value.split('\n').map((u) => u.trim()).filter(Boolean)" />
+          <input v-model="t.angle" maxlength="160" placeholder="Angle (facultatif) : ce que tu veux mettre en avant" :aria-label="`Angle du thème ${t.name || i + 1}`" />
+          <button class="btn btn-ghost btn-danger small" type="button" :aria-label="`Retirer le thème ${t.name || i + 1}`" @click="ai.themes.splice(i, 1)">Retirer</button>
+        </li>
+      </ul>
+      <div class="chips">
+        <button class="btn btn-ghost small" type="button" :disabled="ai.themes.length >= 12" @click="addTheme">Ajouter un thème</button>
+        <button class="btn btn-primary small" type="button" :disabled="ai.saving" @click="saveThemes">{{ ai.saving ? 'Enregistrement…' : 'Enregistrer les thèmes' }}</button>
+      </div>
+    </section>
+
     <section aria-labelledby="h-topics" class="topics">
       <div class="bar"><h2 id="h-topics">Sujets</h2></div>
       <p class="hint">Un article peut avoir jusqu'à 8 sujets. L'ordre ci-dessous est celui des filtres sur la page /veille.</p>
@@ -247,6 +288,11 @@ async function move(i, d) {
 .tlist{display:grid;gap:8px;margin:16px 0;padding:0;list-style:none}
 .tlist li{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
 .spacer{flex:1}
+.aith{display:grid!important;grid-template-columns:auto 52px 1fr;gap:10px}
+.aith textarea,.aith input:nth-of-type(n+3){grid-column:1/-1}
+.aith .on{display:flex;align-items:center;gap:6px;font-weight:600}
+.aith input[type=color]{width:52px;min-height:44px;padding:2px}
+.aith textarea{min-height:76px;font:14px var(--font)}
 .inline{display:flex;flex-wrap:wrap;align-items:center;gap:10px;width:100%;margin:0;padding:0;border:0;background:none}
 .inline input:not([type=color]){width:auto;flex:1 1 180px}
 .inline input[type=color]{width:52px;min-height:44px;padding:2px;flex:none}
